@@ -107,4 +107,4 @@ Default the work-date selector to the current UTC date and label that default. T
 
 ## Definition of product success
 
-A supervisor can import a genuine supported roster export, enter a locally obtained NexaCart admin token, fetch existing eligible orders, allocate and pack one order with enforced item checks, restart FulfilDesk without losing progress/history, and export a safe, clearly labelled dispatch handoff. All operations leave NexaCart and Emplyo unchanged.
+A supervisor can import a genuine supported roster export, enter a locally obtained NexaCart admin token, fetch existing eligible orders, allocate and pack one order with enforced item checks, restart FulfilDesk without losing progress/history, and export a safe, clearly labelled dispatch handoff. All operations leave NexaCart and Emplyo unchanged. Detailed verification requirements live in [VERIFICATION.md](VERIFICATION.md).
