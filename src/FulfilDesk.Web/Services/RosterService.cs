@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text;
 using CsvHelper;
 using CsvHelper.Configuration;
+using FulfilDesk.Web.Data;
 using FulfilDesk.Web.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace FulfilDesk.Web.Services;
 
@@ -76,5 +78,71 @@ public static class RosterParser
             return rows.ToArray();
         }
         catch (CsvHelperException) { throw new DeskException($"CSV row {rowNumber}: invalid CSV, wrong field count or field exceeds 16,384 characters."); }
+    }
+}
+
+public sealed class RosterService(DeskDb db, DeskWriter writer, TimeProvider clock, DeskSettings settings)
+{
+    public async Task<RosterPreview> Preview(Stream file, LocalSession session, CancellationToken ct)
+    {
+        settings.RequireOperational();
+        session.Preview = null;
+        var rows = await RosterParser.Parse(file, ct);
+        var metadata = await db.Metadata.AsNoTracking().SingleAsync(ct);
+        var old = await db.Employees.AsNoTracking().ToDictionaryAsync(x => x.Key, ct);
+        var changes = new List<PreviewChange>();
+        var availabilityChanges = new List<PreviewChange>();
+        int added = 0, updated = 0, missing = 0, ineligible = 0;
+        foreach (var row in rows)
+        {
+            if (!old.TryGetValue(row.Key, out var employee)) { added++; changes.Add(new(row.Number, row.Name, "Add")); }
+            else
+            {
+                if (employee.Number != row.Number) throw new DeskException("Case-only employee-number changes are ambiguous. Correct the export or resolve the identity in Emplyo; no automatic merge was made.");
+                if (!employee.IsCurrent || employee.Name != row.Name || employee.Department != row.Department || employee.Position != row.Position || employee.Status != row.Status)
+                { updated++; changes.Add(new(row.Number, row.Name, "Update")); }
+                if (employee.IsEligible && row.Status != "Active") { ineligible++; availabilityChanges.Add(new(row.Number, row.Name, "Becomes ineligible")); }
+            }
+        }
+        var keys = rows.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+        var missingChanges = new List<PreviewChange>();
+        foreach (var employee in old.Values.Where(x => x.IsCurrent && !keys.Contains(x.Key)).OrderBy(x => x.Number, StringComparer.Ordinal))
+        { missing++; if (employee.IsEligible) ineligible++; missingChanges.Add(new(employee.Number, employee.Name, "Missing — not inferred terminated")); }
+        var preview = new RosterPreview(Guid.NewGuid().ToString("N"), clock.GetUtcNow().AddMinutes(10), metadata.Revision,
+            rows, added, updated, missing, ineligible, [.. missingChanges, .. availabilityChanges, .. changes]);
+        session.Preview = preview;
+        return preview;
+    }
+
+    public async Task Commit(LocalSession session, string previewId, bool fullDirectory, CancellationToken ct)
+    {
+        settings.RequireOperational();
+        var p = session.Preview;
+        if (!fullDirectory) throw new DeskException("Confirm that this is the full, unfiltered employee directory.");
+        if (p == null || p.Id != previewId || p.ExpiresAt <= clock.GetUtcNow()) throw new DeskException("Preview expired or does not belong to this session. Upload again.");
+        await writer.Run(async _ =>
+        {
+            if (!ReferenceEquals(session.Preview, p)) throw new DeskException("Preview expired or was replaced. Upload again.");
+            var imported = new RosterImport { ImportedAtUtc = clock.GetUtcNow().UtcDateTime, RowCount = p.Rows.Length, Added = p.Added, Updated = p.Updated, Missing = p.Missing };
+            db.Imports.Add(imported);
+            var old = await db.Employees.ToDictionaryAsync(x => x.Key, ct);
+            var formerlyEligible = old.Values.Where(x => x.IsEligible).Select(x => x.Id).ToHashSet();
+            foreach (var employee in old.Values) employee.IsCurrent = false;
+            foreach (var row in p.Rows)
+            {
+                if (!old.TryGetValue(row.Key, out var e))
+                { e = new Employee { Number = row.Number, Key = row.Key }; db.Employees.Add(e); }
+                else if (e.Number != row.Number) throw new DeskException("Ambiguous employee identity; upload a corrected file.");
+                e.Name = row.Name; e.Department = row.Department; e.Position = row.Position; e.Status = row.Status;
+                e.IsCurrent = true; e.Import = imported;
+            }
+            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var plans = await db.Availability.Where(x => x.WorkDate >= today && x.Available).Include(x => x.Employee).ToListAsync(ct);
+            foreach (var plan in plans.Where(x => !x.Employee.IsEligible || !formerlyEligible.Contains(x.EmployeeId)))
+            { plan.Available = false; plan.Version++; plan.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime; }
+            writer.Event("Roster imported", null, $"Full directory confirmed: {p.Rows.Length} employees; {p.Added} additions, {p.Updated} updates, {p.Missing} missing. Historical ownership retained.");
+            return true;
+        }, p.Revision, ct);
+        session.ClearPreview(p);
     }
 }
