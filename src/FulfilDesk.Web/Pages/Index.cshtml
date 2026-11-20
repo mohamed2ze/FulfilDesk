@@ -1,0 +1,43 @@
+@page
+@model IndexModel
+@{ ViewData["Title"] = "Daily board"; }
+<div class="page-heading"><div><p class="eyebrow">OPERATIONS / DAILY WORKSPACE</p><h1>Daily board</h1><p class="subtitle">Plan availability, assign orders and track picking and packing.</p></div><a class="button secondary" asp-page="/History" asp-route-Date="@Model.WorkDate.ToString("yyyy-MM-dd")">Dispatch handoff ↗</a></div>
+<partial name="_Validation" model="ViewData.ModelState" />
+<div class="toolbar panel">
+    <form method="get" class="inline"><label for="work-date">Work date <span class="muted">@(Desk.IsDemo ? "(fixed sample date by default)" : "(defaults to UTC today)")</span></label><input id="work-date" name="Date" type="date" value="@Model.WorkDate.ToString("yyyy-MM-dd")" required /><button class="secondary">Open date</button></form>
+    <span class="pill">@(Model.Board.BatchOpen ? "Batch open" : "Not yet planned")</span>
+    @if (!Desk.IsDemo && !Model.Board.BatchOpen) { <form method="post" asp-page-handler="Open" asp-route-BacklogPage="@Model.Board.BacklogPage"><input type="hidden" name="Date" value="@Model.WorkDate.ToString("yyyy-MM-dd")" /><button class="secondary">Create daily batch</button></form> }
+</div>
+<div class="stats"><div><span>Unassigned orders</span><strong>@Model.Board.TotalBacklog</strong><small>Source eligibility shown below</small></div><div><span>Available team</span><strong>@Model.Board.Employees.Count(x => x.Eligible && x.Available)</strong><small>Manually declared for this date</small></div><div><span>Assigned today</span><strong>@Model.Board.Assigned.Length</strong><small>@Model.Board.Assigned.Sum(x => x.Units) units across all local states</small></div><div><span>Packed locally</span><strong>@Model.Board.Assigned.Count(x => x.State == LocalState.Packed)</strong><small>NexaCart unchanged</small></div></div>
+<section class="panel"><div class="section-heading"><div><p class="eyebrow">01 / TEAM</p><h2>Team availability</h2><p class="muted">@(Desk.IsDemo ? "Fictional roster prepared:" : "Roster snapshot:") @(Model.Board.RosterAtUtc?.ToString("u") ?? "not imported"). Active does not mean present.</p></div><a asp-page="/Roster">@(Desk.IsDemo ? "View sample roster →" : "Import full directory →")</a></div>
+@if (Model.Board.Employees.Length == 0) { <div class="empty"><h3>No roster imported</h3><p>Import Emplyo’s full employee directory, then declare availability for this work date.</p><a class="button" asp-page="/Roster">Import roster</a></div> }
+else { <div class="team-grid">@foreach (var e in Model.Board.Employees) { <article class="team-card"><div class="team-title"><span class="avatar">@e.Name[..1]</span><div><h3>@e.Name</h3><small>@e.Number · @e.Department</small></div><span class="pill @(e.Eligible ? "" : "blocked")">@(e.Current ? e.Status : "Missing")</span></div><p class="muted">@e.Orders orders · @e.Units units · @e.Packed packed</p>
+@if (Desk.IsDemo) { <span class="availability @(e.Available && e.Eligible ? "on" : "")">@(e.Available && e.Eligible ? "● Available" : "○ Unavailable") · sample</span> }
+else { <form method="post" asp-page-handler="Availability" asp-route-BacklogPage="@Model.Board.BacklogPage" class="inline"><input type="hidden" name="Date" value="@Model.WorkDate.ToString("yyyy-MM-dd")" /><input type="hidden" name="employeeId" value="@e.Id" /><input type="hidden" name="version" value="@e.AvailabilityVersion" /><input type="hidden" name="available" value="@((!e.Available).ToString().ToLowerInvariant())" /><span class="availability @(e.Available && e.Eligible ? "on" : "")">@(e.Available && e.Eligible ? "● Available" : "○ Unavailable")</span><button class="small secondary" disabled="@(!e.Eligible && !e.Available)">@(e.Available ? "Mark unavailable" : "Mark available")</button></form> }
+</article> }</div> }
+</section>
+<section class="panel"><div class="section-heading"><div><p class="eyebrow">02 / SOURCE BACKLOG</p><h2>Unassigned orders</h2><p class="muted">@(Desk.IsDemo ? "Fictional source snapshot:" : "Last complete refresh:") @(Model.Board.LastRefreshUtc?.ToString("u") ?? "never"). @(Desk.IsDemo ? "No live checks were made." : Model.Connected ? "Token held in this session." : "Disconnected — saved snapshots only.")</p></div>
+@if (!Desk.IsDemo) { <form method="post" asp-page-handler="Refresh" asp-route-BacklogPage="@Model.Board.BacklogPage"><input type="hidden" name="Date" value="@Model.WorkDate.ToString("yyyy-MM-dd")" /><button data-busy="Checking source…">Refresh NexaCart</button></form> }
+</div>
+@if (Model.Board.LastAttempt is { Success: false } attempt) { <p class="notice warning">Last attempt failed (@attempt.AtUtc.ToString("u")): @attempt.Message Previous successful snapshot retained.</p> }
+<p class="caption">CONFIRMED / PROCESSING are operational eligibility, not proof of payment. @(Desk.IsDemo ? "These are fictional statuses; refresh is disabled." : "Pagination is not atomic; refresh again if orders moved.")</p>
+@if (!Desk.IsDemo && !Model.Connected) { <p><a asp-page="/Connection">Enter an ADMIN token locally →</a></p> }
+@if (Model.Board.Backlog.Length == 0) { <div class="empty"><h3>No saved unassigned orders.</h3><p>@(Model.Board.LastRefreshUtc == null ? "Connect and successfully refresh before treating this as an empty source backlog." : "The last complete snapshot has no unassigned work. Refresh to check again.")</p></div> }
+else { <div class="table-wrap"><table><thead><tr><th>Order</th><th>Source / local state</th><th>Workload</th><th>@(Desk.IsDemo ? "Read-only example" : $"Assign for {Model.WorkDate}")</th></tr></thead><tbody>@foreach (var o in Model.Board.Backlog) { <tr><td><a asp-page="/Order" asp-route-id="@o.Id" asp-route-destination="@Model.WorkDate.ToString("yyyy-MM-dd")"><code>@o.Id</code></a><small class="block">@(Desk.IsDemo ? "Sample check" : "Checked") @o.CheckedAtUtc.ToString("u")</small></td><td><span class="pill">@o.SourceStatus</span><small class="block">Local: @o.State</small>@if (o.Blocked != null) { <p class="error-text">@o.Blocked</p> }</td><td>@o.Lines.Length lines / @o.Units units</td><td>
+@if (Desk.IsDemo) { <a asp-page="/Order" asp-route-id="@o.Id">Inspect order →</a> }
+else { <form method="post" asp-page-handler="Assign" asp-route-BacklogPage="@Model.Board.BacklogPage" class="inline"><input type="hidden" name="Date" value="@Model.WorkDate.ToString("yyyy-MM-dd")" /><input type="hidden" name="orderId" value="@o.Id" /><input type="hidden" name="version" value="@o.Version" /><label class="sr-only" for="owner-@o.Id">Owner for @o.Id</label><select name="employeeId" id="owner-@o.Id" required><option value="">Choose available owner</option>@foreach (var e in Model.Board.Employees.Where(e => e.Eligible && e.Available)) { <option value="@e.Id">@e.Name (@e.Number)</option> }</select><button disabled="@(!o.SourceEligible)" class="small">Assign</button></form> }
+</td></tr> }</tbody></table></div>
+@if (Model.Board.BacklogPages > 1) {
+<nav class="inline" aria-label="Unassigned orders pages">
+    @if (Model.Board.BacklogPage > 1) { <a asp-page="/Index" asp-route-Date="@Model.WorkDate.ToString("yyyy-MM-dd")" asp-route-BacklogPage="@(Model.Board.BacklogPage - 1)">← Previous</a> }
+    <span>Page @Model.Board.BacklogPage of @Model.Board.BacklogPages · @Model.Board.TotalBacklog unassigned orders</span>
+    @if (Model.Board.BacklogPage < Model.Board.BacklogPages) { <a asp-page="/Index" asp-route-Date="@Model.WorkDate.ToString("yyyy-MM-dd")" asp-route-BacklogPage="@(Model.Board.BacklogPage + 1)">Next →</a> }
+</nav>
+}
+}
+</section>
+<section class="panel"><div class="section-heading"><div><p class="eyebrow">03 / TODAY’S WORK</p><h2>Assigned work</h2></div><span class="pill">@Model.WorkDate</span></div>
+@if (Model.Board.Assigned.Length == 0) { <p class="empty">No work assigned to this date yet.</p> }
+else { <div class="work-grid">@foreach (var o in Model.Board.Assigned) { <a class="work-card" asp-page="/Order" asp-route-id="@o.Id"><div><span class="pill">Local: @o.State</span><span class="muted">Source: @o.SourceStatus</span></div><h3><code>@o.Id.ToString()[..8]</code> → @o.EmployeeName</h3><p>@o.Lines.Count(x => x.Checked) / @o.Lines.Length lines checked · @o.Units units</p>@if (o.Blocked != null) { <p class="error-text">@o.Blocked</p> }<span>Open work →</span></a> }</div> }
+</section>
+<p class="caption">@(Desk.IsDemo ? "In operational mode, every forward action gets a fresh source detail check. This demo never connects or advances work." : "Every forward action gets a fresh source detail check. A source can still change immediately after GET; FulfilDesk cannot transact atomically with NexaCart.")</p>

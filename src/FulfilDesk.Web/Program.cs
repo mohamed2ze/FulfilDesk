@@ -1,0 +1,125 @@
+using FulfilDesk.Web.Data;
+using FulfilDesk.Web.Domain;
+using FulfilDesk.Web.Integrations;
+using FulfilDesk.Web.Services;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+var mode = builder.Configuration["FulfilDesk:Mode"];
+if (mode is not (null or "Operational") || string.Equals(builder.Configuration["RENDER"], "true", StringComparison.OrdinalIgnoreCase))
+    throw new DeskException("This version runs only in operational mode on a local workstation.");
+if (builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren().Any() ||
+    !string.IsNullOrEmpty(builder.Configuration["HTTP_PORTS"]) || !string.IsNullOrEmpty(builder.Configuration["HTTPS_PORTS"]))
+    throw new DeskException("Use only ASPNETCORE_URLS for the single loopback listener; Kestrel endpoints/HTTP_PORTS overrides are not supported.");
+if (string.Equals(builder.Configuration["FORWARDEDHEADERS_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
+    throw new DeskException("Automatic forwarded-header trust is not supported. FulfilDesk validates its configured origin explicitly.");
+var listener = NetworkBoundary.BaseUrl(builder.Configuration["urls"] ?? "http://127.0.0.1:5090");
+builder.WebHost.UseUrls(listener.GetLeftPart(UriPartial.Authority));
+builder.Services.Configure<KestrelServerOptions>(o => { o.AddServerHeader = false; o.Limits.MaxRequestBodySize = 6 * 1024 * 1024; });
+var source = NetworkBoundary.BaseUrl(builder.Configuration["FulfilDesk:NexaCartBaseUrl"] ?? "http://127.0.0.1:8080");
+var data = Storage.Resolve(builder.Environment.ContentRootPath, builder.Configuration["FulfilDesk:DataDirectory"] ?? "App_Data");
+var settings = new DeskSettings(source, listener, data);
+builder.Services.AddSingleton(settings);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<WriteGate>();
+builder.Services.AddSingleton<LocalSessions>();
+builder.Services.AddHostedService(s => s.GetRequiredService<LocalSessions>());
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<CurrentSession>();
+builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider()
+    .AddKeyManagementOptions(o => o.XmlRepository = new MemoryKeyRepository());
+builder.Services.AddAntiforgery(o =>
+{
+    o.Cookie.Name = "FulfilDesk.Antiforgery";
+    o.Cookie.SameSite = SameSiteMode.Strict; o.Cookie.HttpOnly = true;
+});
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+{
+    o.MultipartBodyLengthLimit = 6 * 1024 * 1024;
+    o.MemoryBufferThreshold = 6 * 1024 * 1024; // Bounded uploads never spill raw employee CSV to a shared temp directory.
+    o.ValueLengthLimit = 16384; o.ValueCountLimit = 128;
+});
+builder.Services.AddRazorPages();
+builder.Services.AddDbContext<DeskDb>(o => o.UseSqlite(new SqliteConnectionStringBuilder
+{ DataSource = Path.Combine(data, "fulfildesk.db"), Mode = SqliteOpenMode.ReadWriteCreate,
+    ForeignKeys = true, DefaultTimeout = 5, Pooling = false }.ToString()));
+builder.Services.AddScoped<DeskWriter>();
+builder.Services.AddScoped<RosterService>();
+builder.Services.AddScoped<RefreshService>();
+builder.Services.AddScoped<WorkflowService>();
+builder.Services.AddScoped<ExportService>();
+builder.Services.AddScoped<DeskQueries>();
+builder.Services.AddHttpClient<NexaCartClient>(c => c.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(NetworkBoundary.Handler).RemoveAllLoggers();
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+var app = builder.Build();
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<DeskDb>();
+    if (args.Length == 1 && args[0] == "migrate")
+    {
+        var initializing = Storage.TryCreateDatabase(data);
+        if (!initializing) await Storage.RequireSourceOwnership(data, source);
+        await db.Database.MigrateAsync();
+        if (initializing)
+        {
+            db.Metadata.Add(new DeskMetadata { SourceUrl = source.AbsoluteUri });
+            await db.SaveChangesAsync();
+        }
+        Storage.Protect(data);
+        Console.WriteLine("FulfilDesk private SQLite migrations applied. No source system contacted.");
+        return;
+    }
+    if (!File.Exists(Path.Combine(data, "fulfildesk.db")) || (await db.Database.GetPendingMigrationsAsync()).Any())
+        throw new DeskException("FulfilDesk schema absent/outdated. Run: dotnet run --project src/FulfilDesk.Web --no-launch-profile -- migrate");
+    var existing = await db.Metadata.AsNoTracking().SingleOrDefaultAsync();
+    if (existing == null || existing.SourceUrl != source.AbsoluteUri)
+        throw new DeskException("Database source URL does not match configuration. Do not mix source instances; use a separately approved new database.");
+    Storage.Protect(data);
+}
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.CacheControl = "no-cache, no-store";
+    context.Response.Headers.Pragma = "no-cache";
+    context.Response.Headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers.XFrameOptions = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "same-origin";
+    var expected = settings.Origin.GetLeftPart(UriPartial.Authority);
+    if (!string.Equals(context.Request.Host.Value, settings.Origin.Authority, StringComparison.OrdinalIgnoreCase) ||
+        context.Request.Scheme != settings.Listener.Scheme)
+    { context.Response.StatusCode = 400; await context.Response.WriteAsync("Unapproved Host or scheme."); return; }
+    if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+    {
+        var origin = context.Request.Headers.Origin.ToString();
+        var referer = context.Request.Headers.Referer.ToString();
+        var sameOrigin = origin == expected || origin.Length == 0 && Uri.TryCreate(referer, UriKind.Absolute, out var r) && r.GetLeftPart(UriPartial.Authority) == expected;
+        if (!sameOrigin || context.Request.Headers["Sec-Fetch-Site"] == "cross-site")
+        { context.Response.StatusCode = 400; await context.Response.WriteAsync("Same-origin form submission required."); return; }
+    }
+    try
+    {
+        context.Items[typeof(LocalSession)] = app.Services.GetRequiredService<LocalSessions>().Get(context);
+        await next(context);
+    }
+    catch (Microsoft.AspNetCore.Http.BadHttpRequestException)
+    { context.Response.StatusCode = 400; await context.Response.WriteAsync("Request rejected: invalid or oversized form."); }
+    catch (Exception ex) when (!context.Response.HasStarted)
+    {
+        // Never log exception bodies: framework/source/parser errors can contain private values.
+        app.Logger.LogWarning("Local request failed: {FailureType}", ex.GetType().Name);
+        context.Response.StatusCode = 500;
+        await context.Response.WriteAsync("FulfilDesk could not complete the request. No source write was sent. Reload and check local configuration.");
+    }
+});
+app.UseStaticFiles();
+app.UseRouting();
+app.MapRazorPages();
+await app.RunAsync();
+
+public partial class Program;

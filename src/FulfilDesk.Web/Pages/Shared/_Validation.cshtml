@@ -1,0 +1,10 @@
+@model Microsoft.AspNetCore.Mvc.ModelBinding.ModelStateDictionary
+@if (Model.ErrorCount > 0)
+{
+    <div class="validation" role="alert" tabindex="-1"><ul>
+    @foreach (var error in Model.Values.SelectMany(x => x.Errors))
+    {
+        <li>@(string.IsNullOrEmpty(error.ErrorMessage) ? "Invalid form values. Review the labelled fields and retry." : error.ErrorMessage)</li>
+    }
+    </ul></div>
+}

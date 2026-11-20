@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · FulfilDesk</title>
+    <meta name="description" content="@(Desk.IsDemo ? "Fictional read-only portfolio demo of FulfilDesk: ASP.NET Core Razor Pages, EF Core and SQLite." : "Local single-supervisor order-to-team fulfillment board. Read-only sales snapshots and manual staff availability.")" />
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script src="~/js/site.js" asp-append-version="true" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="app-header no-print">
+    <a class="brand" asp-page="/Index"><span class="brand-icon">F<span>↗</span></span> FulfilDesk</a>
+    <nav aria-label="Main navigation">
+        <a asp-page="/Index">Daily board</a><a asp-page="/Roster">Team roster</a><a asp-page="/History">Handoff &amp; history</a><a asp-page="/Connection">@(Desk.IsDemo ? "Integration design" : "Connection")</a>
+    </nav>
+    <span class="local-badge"><span class="dot"></span> @(Desk.IsDemo ? "Portfolio demo · read-only" : "Local workspace")</span>
+</header>
+<main id="main" class="shell">@RenderBody()</main>
+<footer class="shell no-print">@(Desk.IsDemo ? "Built with ASP.NET Core 10 Razor Pages, EF Core and SQLite. Fictional, read-only demonstration; no source connections." : "One supervisor. Manual availability. Read-only NexaCart access.")<br />Local packing never confirms payment, ships an order or adjusts inventory.</footer>
+</body>
+</html>

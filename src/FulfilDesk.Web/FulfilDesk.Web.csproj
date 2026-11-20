@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <OutputType>Library</OutputType>
     <DefaultItemExcludes>$(DefaultItemExcludes);App_Data/**;.portfolio-demo/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
