@@ -1,5 +1,7 @@
 # Acceptance and verification plan
 
+See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for the operational A1–A20 results, commands, source preservation and remaining live checks.
+
 ## Acceptance matrix
 
 | ID | Check | Required evidence |

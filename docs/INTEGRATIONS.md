@@ -1,6 +1,6 @@
 # Integration contracts and inspected evidence
 
-Source code was inspected on **2026-11-11**. Authenticated live verification is still pending. Source working trees may change independently.
+Source code was inspected on **2026-11-11**; routes, DTOs, security and CSV implementations were rechecked on **2026-11-13**. This is not authenticated live verification; see [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md). Source working trees may change independently.
 
 ## Evidence map
 

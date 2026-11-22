@@ -1,0 +1,95 @@
+using System.Diagnostics;
+using FulfilDesk.Web.Data;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace FulfilDesk.Tests;
+
+public sealed class StartupTests
+{
+    [Theory]
+    [InlineData("unsafe-listener", "Only http/https")]
+    [InlineData("absent-schema", "schema absent/outdated")]
+    [InlineData("outdated-schema", "schema absent/outdated")]
+    [InlineData("different-source", "source URL does not match")]
+    [InlineData("kestrel-override", "Kestrel endpoints/HTTP_PORTS")]
+    [InlineData("content-root-override", "Web content root must be")]
+    [InlineData("forwarded-override", "Automatic forwarded-header trust")]
+    public async Task Normal_startup_fails_closed_without_migrating_or_listening(string kind, string expected)
+    {
+        await using var factory = new DeskFactory();
+        using var schemaDirectory = new DeskTestDirectory();
+        var relative = kind is "absent-schema" or "outdated-schema" ? schemaDirectory.RelativePath : factory.RelativeData;
+        if (kind == "outdated-schema")
+        {
+            using var empty = new DeskDb(new DbContextOptionsBuilder<DeskDb>().UseSqlite($"Data Source={Path.Combine(schemaDirectory.PathOnDisk, "fulfildesk.db")};Pooling=False").Options);
+            await empty.Database.OpenConnectionAsync();
+        }
+        var start = AppProcess(relative, kind == "different-source" ? "http://127.0.0.1:8081" : "http://127.0.0.1:8080");
+        if (kind is "content-root-override" or "demo-content-root") start.WorkingDirectory = Path.Combine(start.WorkingDirectory, "wwwroot");
+        start.Environment["ASPNETCORE_URLS"] = kind == "unsafe-listener" ? "http://0.0.0.0:5090" : "http://127.0.0.1:5090";
+        if (kind == "kestrel-override") start.Environment["Kestrel__Endpoints__Unsafe__Url"] = "http://0.0.0.0:5091";
+        if (kind == "forwarded-override") start.Environment["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true";
+        if (kind == "render-operational") start.Environment["RENDER"] = "true";
+        if (kind.StartsWith("demo-", StringComparison.Ordinal))
+        {
+            start.Environment["FulfilDesk__Mode"] = "PortfolioDemo";
+            if (kind != "demo-operational-config")
+            {
+                start.Environment.Remove("FulfilDesk__DataDirectory");
+                start.Environment.Remove("FulfilDesk__NexaCartBaseUrl");
+            }
+            if (kind == "demo-migrate") start.ArgumentList.Add("migrate");
+        }
+        var ownedDatabase = Path.Combine(factory.DataPath, "fulfildesk.db");
+        var before = await File.ReadAllBytesAsync(ownedDatabase);
+        var (exitCode, output) = await Run(start);
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains(expected, output);
+        Assert.Equal(before, await File.ReadAllBytesAsync(ownedDatabase));
+        Assert.Empty(factory.HttpDouble.Requests);
+    }
+
+    [Fact]
+    public async Task Explicit_migration_initializes_fresh_storage_and_reopens_the_same_canonical_source()
+    {
+        using var owned = new DeskTestDirectory();
+        var start = AppProcess(owned.RelativePath, "http://127.0.0.1:8080");
+        start.ArgumentList.Add("migrate");
+        var (created, createOutput) = await Run(start);
+        Assert.True(created == 0, createOutput);
+        var database = Path.Combine(owned.PathOnDisk, "fulfildesk.db");
+        await using var db = new DeskDb(new DbContextOptionsBuilder<DeskDb>().UseSqlite($"Data Source={database};Pooling=False").Options);
+        Assert.Equal("http://127.0.0.1:8080/", await db.Metadata.Select(x => x.SourceUrl).SingleAsync());
+        db.Activities.Add(new() { AtUtc = DateTime.UtcNow, Action = "Fictional entry", Detail = "Data must survive migration." });
+        await db.SaveChangesAsync();
+        start.Environment["FulfilDesk__NexaCartBaseUrl"] = "http://127.0.0.1:8080/";
+        var (reopened, reopenOutput) = await Run(start);
+        Assert.True(reopened == 0, reopenOutput);
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        Assert.Equal("Fictional entry", await db.Activities.Select(x => x.Action).SingleAsync());
+    }
+
+    private static ProcessStartInfo AppProcess(string relativeData, string source)
+    {
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+            WorkingDirectory = Path.Combine(DeskFactory.Root, "src/FulfilDesk.Web") };
+        start.ArgumentList.Add(typeof(Program).Assembly.Location);
+        start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        start.Environment["FulfilDesk__Mode"] = "Operational";
+        start.Environment["FulfilDesk__DataDirectory"] = relativeData;
+        start.Environment["FulfilDesk__NexaCartBaseUrl"] = source;
+        start.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:5090";
+        return start;
+    }
+
+    private static async Task<(int ExitCode, string Output)> Run(ProcessStartInfo start)
+    {
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException) { process.Kill(entireProcessTree: true); throw; }
+        return (process.ExitCode, await output + await error);
+    }
+}

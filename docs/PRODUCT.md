@@ -1,6 +1,6 @@
 # Product specification
 
-Scope and workflow for the local MVP.
+Scope and workflow for the local MVP. See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for isolated test results and remaining live checks.
 
 ## Users and purpose
 

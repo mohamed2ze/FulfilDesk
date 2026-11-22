@@ -1,6 +1,6 @@
 # Technical design
 
-Architecture of the local MVP.
+Architecture of the local MVP. See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for test results and live limitations.
 
 ## Stack and rationale
 
@@ -10,7 +10,7 @@ Architecture of the local MVP.
 - **Plain local CSS and minimal local JavaScript:** usable responsive/print interfaces without a Node build pipeline, CDN or copied source-project assets.
 - **xUnit plus ASP.NET Core testing:** domain/service tests and real HTTP form-flow tests against actual SQLite.
 
-Pin the EF Core SQLite provider, design package and local EF tool at 10.0.15. CsvHelper 33.1.0 handles strict CSV parsing.
+Pin the EF Core SQLite provider, design package and local EF tool at 10.0.15. CsvHelper 33.1.0 handles strict CSV parsing. The ASP.NET Core MVC Testing package is pinned at 10.0.14.
 
 ## Layout
 
