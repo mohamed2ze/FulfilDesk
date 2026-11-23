@@ -25,6 +25,8 @@ The source paths are relative to the roots of the NexaCart and Emplyo projects. 
 
 No usable order-to-staff webhook or live HR availability API was found. Do not manufacture one or change either source to add it.
 
+The portfolio demo has **no source connection**, token intake or CSV import. Its authored fictional snapshots are not responses from an adapter or evidence of live connectivity. Operational contracts below remain unchanged; no source repository/service needs to be deployed for the demo.
+
 ## 1. Emplyo: manual directory import
 
 ### Obtaining the file

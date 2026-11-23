@@ -2,6 +2,8 @@
 
 Architecture of the local MVP. See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for test results and live limitations.
 
+`PortfolioDemo` is a startup branch in the same web project. `Demo/DemoHosting.cs` validates configuration and the allowed origin; `Demo/PortfolioDemo.cs` creates fictional snapshots in a new database. Request contexts open demo SQLite read-only; EF, service and request guards reject writes, tokens, uploads and source reads. Public browsing is stateless, and sample exports do not record activity.
+
 ## Stack and rationale
 
 - **.NET 10 / ASP.NET Core Razor Pages:** already installed and familiar from Emplyo; suitable for a single server-rendered local application.
@@ -25,6 +27,7 @@ FulfilDesk/
     Program.cs
     Domain/          small domain types and local workflow policies
     Data/            EF context, configurations and owned migrations
+    Demo/            fictional snapshots and demo hosting checks
     Services/        roster, availability, refresh, assignment, packing, export
     Integrations/    typed NexaCart GET client and transport DTOs
     Pages/           Razor Pages and dedicated input/view models

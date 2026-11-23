@@ -15,6 +15,12 @@ public sealed class HistoryModel(DeskQueries queries, DeskDb db, ExportService e
     public int Qualifying => Orders.Count(x => x.Included);
     public bool MoreEvents { get; private set; }
     public async Task OnGetAsync(CancellationToken ct) => await Load(ct);
+    public async Task<IActionResult> OnGetSampleAsync(CancellationToken ct)
+    {
+        if (!settings.IsDemo) return NotFound();
+        if (!ModelState.IsValid) return BadRequest();
+        return File(await exports.Sample(WorkDate, ct), "text/csv; charset=utf-8", $"fulfildesk-FICTIONAL-DEMO-{WorkDate:yyyyMMdd}.csv");
+    }
     public async Task<IActionResult> OnPostExportAsync(bool acknowledge, CancellationToken ct)
     {
         if (ModelState.IsValid)

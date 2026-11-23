@@ -32,11 +32,18 @@ public sealed class ExportService(DeskDb db, DeskWriter writer, TimeProvider clo
         {
             var orders = await Qualifying(date).Include(x => x.Lines).OrderBy(x => x.Id).ToListAsync(ct);
             writer.Event("Dispatch snapshot exported", null, $"{date:yyyy-MM-dd}: {orders.Count} local packed records. Historical last-known source checks; not shipping authorization.");
-            return Snapshot(date, orders);
+            return Snapshot(date, orders, sample: false);
         }, ct: ct);
     }
 
-    private byte[] Snapshot(DateOnly date, List<OrderWork> orders)
+    public async Task<byte[]> Sample(DateOnly date, CancellationToken ct)
+    {
+        if (!settings.IsDemo) throw new DeskException("Sample export is available only in the fictional portfolio demo.");
+        var orders = await Qualifying(date).AsNoTracking().Include(x => x.Lines).OrderBy(x => x.Id).ToListAsync(ct);
+        return Snapshot(date, orders, sample: true); // No writer, revision update or activity event.
+    }
+
+    private byte[] Snapshot(DateOnly date, List<OrderWork> orders, bool sample)
     {
         var exported = clock.GetUtcNow().UtcDateTime;
         List<string[]> rows = [["WorkDate", "OrderId", "EmployeeNumber", "EmployeeName", "LocalStatus", "SourceStatus", "SourceCheckedAtUtc", "LineCount", "UnitCount", "PackedAtUtc", "ExportedAtUtc"]];
@@ -45,7 +52,7 @@ public sealed class ExportService(DeskDb db, DeskWriter writer, TimeProvider clo
                 "Packed in FulfilDesk; NexaCart unchanged", o.SourceStatus, o.SourceCheckedAtUtc.ToString("O", CultureInfo.InvariantCulture),
                 o.Lines.Count.ToString(CultureInfo.InvariantCulture), Rules.Units(o.Lines).ToString(CultureInfo.InvariantCulture),
                 o.PackedAtUtc!.Value.ToString("O", CultureInfo.InvariantCulture), exported.ToString("O", CultureInfo.InvariantCulture)]);
-        return SafeCsv.Bytes(rows);
+        return SafeCsv.Bytes(sample ? rows.Select((r, i) => new[] { i == 0 ? "DataClassification" : Demo.PortfolioDemo.Classification }.Concat(r).ToArray()) : rows);
     }
 
     public IQueryable<OrderWork> Qualifying(DateOnly date) => db.Orders.Where(x => x.Batch!.WorkDate == date && x.State == LocalState.Packed &&

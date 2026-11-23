@@ -15,6 +15,10 @@ public sealed class StartupTests
     [InlineData("kestrel-override", "Kestrel endpoints/HTTP_PORTS")]
     [InlineData("content-root-override", "Web content root must be")]
     [InlineData("forwarded-override", "Automatic forwarded-header trust")]
+    [InlineData("render-operational", "Only PortfolioDemo mode")]
+    [InlineData("demo-operational-config", "Demo mode rejects operational configuration")]
+    [InlineData("demo-content-root", "Demo content root must be")]
+    [InlineData("demo-migrate", "Demo maintenance is disabled")]
     public async Task Normal_startup_fails_closed_without_migrating_or_listening(string kind, string expected)
     {
         await using var factory = new DeskFactory();

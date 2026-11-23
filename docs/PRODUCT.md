@@ -2,6 +2,8 @@
 
 Scope and workflow for the local MVP. See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for isolated test results and remaining live checks.
 
+`PortfolioDemo` mode provides anonymous, fictional, read-only browsing without either source. Public hosting, generated sample snapshots and ephemeral storage are authorized only for this isolated mode; the operational workflow below is unchanged.
+
 ## Users and purpose
 
 **Primary user:** one trusted operations supervisor on a local workstation, coordinating fulfillment for a small merchant.
@@ -102,8 +104,8 @@ Default the work-date selector to the current UTC date and label that default. T
 - Automatic availability based on attendance, leave balances or employee status; attendance/leave imports are not in the MVP.
 - Employee CRUD, HR lifecycle tasks, payroll, labor-law rules, shifts, optimization or performance ratings.
 - SSO, shared accounts with either source, employee login, multi-tenant or public-network **operational** deployment.
-- Webhooks, background synchronization, push notifications, external storage, telemetry or paid services.
-- Automatic demo data or silently mocked connections in **operational** mode. Fictional fixtures belong in tests.
+- Webhooks, background synchronization, push notifications, external storage, telemetry or paid services. Render Free hosting is permitted only for the fictional portfolio demo.
+- Automatic demo data or silently mocked connections in **operational** mode. Fictional fixtures belong in tests; explicit portfolio mode may author only labelled, isolated, read-only sample snapshots.
 
 ## Definition of product success
 
