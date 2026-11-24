@@ -2,7 +2,7 @@
 
 Architecture of the local MVP. See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for test results and live limitations.
 
-`PortfolioDemo` is a startup branch in the same web project. `Demo/DemoHosting.cs` validates configuration and the allowed origin; `Demo/PortfolioDemo.cs` creates fictional snapshots in a new database. Request contexts open demo SQLite read-only; EF, service and request guards reject writes, tokens, uploads and source reads. Public browsing is stateless, and sample exports do not record activity.
+`PortfolioDemo` is a startup branch in the same web project. `Demo/DemoHosting.cs` validates configuration and the allowed origin; `Demo/PortfolioDemo.cs` creates fictional snapshots in a new database. Request contexts open demo SQLite read-only; EF, service and request guards reject writes, tokens, uploads and source reads. Public browsing is stateless, and sample exports do not record activity. See [PORTFOLIO_DEMO.md](PORTFOLIO_DEMO.md); the operational rules below are unchanged.
 
 ## Stack and rationale
 

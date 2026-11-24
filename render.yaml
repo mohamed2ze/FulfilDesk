@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: fulfildesk-demo
+    runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: FulfilDesk__Mode
+        value: PortfolioDemo

@@ -1,0 +1,23 @@
+# Allow only application build inputs. Never send a workstation snapshot.
+**
+!Directory.Build.props
+!global.json
+!src/
+!src/FulfilDesk.Web/
+!src/FulfilDesk.Web/**
+**/bin/
+**/obj/
+**/App_Data/
+**/.portfolio-demo/
+**/publish/
+**/.env
+**/.env.*
+**/appsettings*.json
+**/*.db
+**/*.db-*
+**/*.csv
+**/*.log
+**/*.zip
+**/*.tar
+**/*.gz
+**/*.user

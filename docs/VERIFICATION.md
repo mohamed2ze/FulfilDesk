@@ -2,6 +2,8 @@
 
 See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for the operational A1–A20 results, commands, source preservation and remaining live checks.
 
+The portfolio extension also requires [DEMO_VERIFICATION.md](DEMO_VERIFICATION.md): isolated storage, no source/token/upload access, read-only HTTP/services/SQLite, stateless visitors, portable publishing, safe packaging and actual external HTTPS checks. Local tests cannot satisfy the last requirement. See [PORTFOLIO_DEMO.md](PORTFOLIO_DEMO.md) for reproducible deployment/redeployment/rollback.
+
 ## Acceptance matrix
 
 | ID | Check | Required evidence |

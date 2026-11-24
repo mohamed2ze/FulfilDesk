@@ -4,7 +4,7 @@ This report records local verification of the working files. The dates below are
 
 ## Original operational implementation — 2026-11-13
 
-The original operational suite used isolated SQLite and fictional source responses.
+This records the original operational implementation. Subsequent portfolio-mode work and its 137-test suite are recorded separately in [DEMO_VERIFICATION.md](DEMO_VERIFICATION.md). No public deployment is claimed by either local test suite.
 
 The MVP is implemented, not just scaffolded. **111 tests passed, zero failed/skipped**, with real migrated SQLite and explicitly labelled fictional outbound HTTP test doubles. Release build completed with **zero warnings/errors**. This is isolated implementation evidence, **not** proof of a live connection.
 

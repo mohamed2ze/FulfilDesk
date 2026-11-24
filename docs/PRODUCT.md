@@ -2,7 +2,7 @@
 
 Scope and workflow for the local MVP. See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for isolated test results and remaining live checks.
 
-`PortfolioDemo` mode provides anonymous, fictional, read-only browsing without either source. Public hosting, generated sample snapshots and ephemeral storage are authorized only for this isolated mode; the operational workflow below is unchanged.
+`PortfolioDemo` mode provides anonymous, fictional, read-only browsing without either source. Public hosting, generated sample snapshots and ephemeral storage are authorized only for this isolated mode; the operational workflow below is unchanged. See [PORTFOLIO_DEMO.md](PORTFOLIO_DEMO.md).
 
 ## Users and purpose
 
