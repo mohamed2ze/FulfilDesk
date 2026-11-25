@@ -54,6 +54,36 @@ public sealed class StartupTests
         Assert.Empty(factory.HttpDouble.Requests);
     }
 
+    [Theory]
+    [InlineData("mismatch", "different NexaCart URL")]
+    [InlineData("missing-row", "Cannot establish")]
+    [InlineData("missing-table", "Cannot establish")]
+    public async Task Explicit_migration_rejects_unowned_databases_before_changing_SQLite(string kind, string expected)
+    {
+        await using var factory = new DeskFactory();
+        await using (var db = factory.NewDb())
+        {
+            db.Activities.Add(new() { AtUtc = DateTime.UtcNow, Action = "Fictional entry", Detail = "Data must survive rejection." });
+            await db.SaveChangesAsync();
+            // An existing fixture with a pending migration will expose any schema writes before validation.
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM __EFMigrationsHistory");
+            if (kind == "missing-row") await db.Database.ExecuteSqlRawAsync("DELETE FROM Metadata");
+            if (kind == "missing-table") await db.Database.ExecuteSqlRawAsync("DROP TABLE Metadata");
+        }
+        var database = Path.Combine(factory.DataPath, "fulfildesk.db");
+        var before = await File.ReadAllBytesAsync(database);
+        var start = AppProcess(factory.RelativeData, "http://127.0.0.1:8081");
+        start.ArgumentList.Add("migrate");
+
+        var (exitCode, output) = await Run(start);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains(expected, output);
+        Assert.Equal(before, await File.ReadAllBytesAsync(database));
+        // SQLite can create a WAL index even for a read-only connection. It must not append any changes.
+        if (File.Exists(database + "-wal")) Assert.Equal(0, new FileInfo(database + "-wal").Length);
+    }
+
     [Fact]
     public async Task Explicit_migration_initializes_fresh_storage_and_reopens_the_same_canonical_source()
     {
@@ -72,6 +102,30 @@ public sealed class StartupTests
         Assert.True(reopened == 0, reopenOutput);
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.Equal("Fictional entry", await db.Activities.Select(x => x.Action).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Migration_ownership_preflight_reads_the_committed_marker_from_the_WAL()
+    {
+        await using var factory = new DeskFactory();
+        await using var writer = factory.NewDb();
+        await writer.Database.OpenConnectionAsync();
+        var metadata = await writer.Metadata.SingleAsync();
+        metadata.SourceUrl = "http://127.0.0.1:8081/";
+        await writer.SaveChangesAsync();
+        var database = Path.Combine(factory.DataPath, "fulfildesk.db");
+        var main = await File.ReadAllBytesAsync(database);
+        var wal = await File.ReadAllBytesAsync(database + "-wal");
+        Assert.NotEmpty(wal);
+        var start = AppProcess(factory.RelativeData, "http://127.0.0.1:8080");
+        start.ArgumentList.Add("migrate");
+
+        var (exitCode, output) = await Run(start);
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("different NexaCart URL", output);
+        Assert.Equal(main, await File.ReadAllBytesAsync(database));
+        Assert.Equal(wal, await File.ReadAllBytesAsync(database + "-wal"));
     }
 
     private static ProcessStartInfo AppProcess(string relativeData, string source)

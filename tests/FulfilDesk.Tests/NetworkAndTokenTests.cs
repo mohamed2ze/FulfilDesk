@@ -49,6 +49,40 @@ public sealed class NetworkAndTokenTests
     }
 
     [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(429)]
+    public async Task Delayed_response_cannot_clear_or_throttle_a_replacement_credential(int status)
+    {
+        var clock = new TestClock();
+        var session = new LocalSession(clock);
+        session.Connect(Forms.FixtureToken);
+        const string replacement = "FICTIONAL-RECONNECTED-ADMIN-TOKEN";
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new FictionalNexaCartHttp { Override = async (request, ct) =>
+        {
+            if (request.Headers.Authorization?.Parameter == replacement)
+                return FictionalNexaCartHttp.Json(FictionalNexaCartHttp.Detail(FictionalNexaCartHttp.OrderId));
+            entered.SetResult();
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            var response = new HttpResponseMessage((HttpStatusCode)status);
+            if (status == 429) response.Headers.RetryAfter = new(TimeSpan.FromSeconds(60));
+            return response;
+        } };
+        using var http = new HttpClient(transport);
+        var adapter = new NexaCartClient(http, new(new Uri("http://127.0.0.1:8080"), new Uri("http://127.0.0.1:5090"), "unused"), clock);
+        var pending = adapter.Detail(FictionalNexaCartHttp.OrderId, session, default);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        session.Connect(replacement);
+        release.SetResult();
+        await Assert.ThrowsAsync<SourceFailure>(() => pending);
+        Assert.True(session.Connected);
+        Assert.NotNull(await adapter.Detail(FictionalNexaCartHttp.OrderId, session, default));
+        Assert.Equal(2, transport.Requests.Count);
+    }
+
+    [Theory]
     [InlineData("redirect")][InlineData("html")][InlineData("429")][InlineData("refused")]
     public async Task Unsafe_unavailable_and_rate_limited_responses_never_become_success(string failure)
     {
@@ -93,6 +127,24 @@ public sealed class NetworkAndTokenTests
         Assert.Throws<DeskException>(() => Storage.Resolve(root, "../../../../NexaCart"));
         Assert.Throws<DeskException>(() => Storage.Resolve(root, "/tmp/unapproved"));
         Assert.Throws<DeskException>(() => Storage.Resolve(root, "wwwroot/data"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Private_storage_rejects_existing_and_dangling_symlinks(bool targetExists)
+    {
+        if (OperatingSystem.IsWindows()) return; // Symlink creation can require elevated privileges on Windows.
+        using var owned = new DeskTestDirectory();
+        var root = Path.Combine(DeskFactory.Root, "src/FulfilDesk.Web");
+        var target = Path.Combine(owned.PathOnDisk, "target");
+        if (targetExists) Directory.CreateDirectory(target);
+        var link = Path.Combine(owned.PathOnDisk, "link");
+        Directory.CreateSymbolicLink(link, target);
+        Assert.Equal(targetExists, Directory.Exists(target));
+        var failure = Assert.Throws<DeskException>(() => Storage.Resolve(root, Path.GetRelativePath(root, Path.Combine(link, "data"))));
+        Assert.Contains("Symlinked storage paths", failure.Message);
+        Assert.False(Directory.Exists(Path.Combine(target, "data")));
     }
 
     [Fact]
