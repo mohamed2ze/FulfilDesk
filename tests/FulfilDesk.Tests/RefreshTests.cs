@@ -34,6 +34,120 @@ public sealed class RefreshTests
     }
 
     [Fact]
+    public async Task Advancing_page_with_the_same_ID_set_in_reverse_order_is_rejected()
+    {
+        await using var s = new Scenario(); await s.Prepare();
+        var last = await s.Db.Metadata.Select(x => x.LastRefreshUtc).SingleAsync();
+        var ids = Enumerable.Range(1, 100).Select(i => Guid.Parse($"00000000-0000-4000-8000-{i:000000000000}")).ToArray();
+        s.Factory.HttpDouble.Requests.Clear();
+        s.Factory.HttpDouble.Override = (r, _) => Task.FromResult(r.RequestUri!.Query.Contains("page=0")
+            ? FictionalNexaCartHttp.Page("CONFIRMED", 0, 2, 200, ids)
+            : FictionalNexaCartHttp.Page("CONFIRMED", 1, 2, 200, ids.Reverse().ToArray()));
+        var failure = await Assert.ThrowsAsync<SourceFailure>(() => s.Refresh.Refresh(s.Session, default));
+        Assert.Contains("repeating NexaCart pagination", failure.Message);
+        Assert.Equal(2, s.Factory.HttpDouble.Requests.Count);
+        Assert.Single(await s.Db.Orders.ToArrayAsync());
+        Assert.Equal(last, await s.Db.Metadata.Select(x => x.LastRefreshUtc).SingleAsync());
+    }
+
+    [Theory]
+    [InlineData("CANCELLED")]
+    [InlineData("404")]
+    public async Task A_known_blocker_before_a_later_detail_failure_survives_in_handoff_and_CSV(string blocker)
+    {
+        await using var s = new Scenario(); await s.Prepare(LocalState.Packed);
+        var other = Guid.Parse("22222222-2222-4222-8222-222222222222");
+        var packed = await s.Order();
+        s.Factory.HttpDouble.Override = (r, _) => Task.FromResult(TwoOrderPage(r, packed.Id, other)
+            ?? FictionalNexaCartHttp.Json(FictionalNexaCartHttp.Detail(Guid.Parse(r.RequestUri!.Segments[^1]))));
+        Assert.Equal(2, await s.Refresh.Refresh(s.Session, default));
+        packed = await s.Order();
+        var last = await s.Db.Metadata.Select(x => x.LastRefreshUtc).SingleAsync();
+        s.Factory.Clock.Now += TimeSpan.FromMinutes(1);
+        s.Factory.HttpDouble.Override = (r, _) => Task.FromResult(TwoOrderPage(r, packed.Id, other) ??
+            (r.RequestUri!.Segments[^1] == packed.Id.ToString("D")
+                ? blocker == "404" ? new HttpResponseMessage(HttpStatusCode.NotFound) : FictionalNexaCartHttp.Json(FictionalNexaCartHttp.Detail(packed.Id, blocker))
+                : new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+
+        await Assert.ThrowsAsync<SourceFailure>(() => s.Refresh.Refresh(s.Session, default));
+
+        var retained = await s.Order();
+        Assert.Equal(packed.Version, retained.Version);
+        Assert.Equal(packed.SourceStatus, retained.SourceStatus);
+        Assert.Equal(packed.SourceCheckedAtUtc, retained.SourceCheckedAtUtc);
+        Assert.Equal(packed.AssignedName, retained.AssignedName);
+        Assert.Equal(packed.PackedAtUtc, retained.PackedAtUtc);
+        Assert.Equal(packed.Lines.Select(x => (x.Id, x.CheckedAtUtc)), retained.Lines.Select(x => (x.Id, x.CheckedAtUtc)));
+        Assert.Equal(2, await s.Db.Orders.CountAsync());
+        Assert.Equal(last, await s.Db.Metadata.Select(x => x.LastRefreshUtc).SingleAsync());
+        Assert.False((await s.Db.RefreshAttempts.OrderByDescending(x => x.Id).FirstAsync()).Success);
+        using var browser = s.Factory.Browser();
+        var history = await browser.GetStringAsync($"/History?Date={s.Date:yyyy-MM-dd}");
+        Assert.Contains("<strong>0</strong> qualifying packed orders", history);
+        Assert.Contains(packed.Id.ToString("D"), history);
+        Assert.Contains("Excluded: Source", history);
+        Assert.Contains(blocker, history);
+        var csv = Encoding.UTF8.GetString(await s.Export.Export(s.Date, true, default));
+        Assert.DoesNotContain(packed.Id.ToString("D"), csv);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_older_failed_refresh_cannot_replace_a_newer_source_result(bool newerFails)
+    {
+        await using var s = new Scenario(); await s.Prepare(LocalState.Packed);
+        var id = FictionalNexaCartHttp.OrderId;
+        var other = Guid.Parse("22222222-2222-4222-8222-222222222222");
+        var lastSuccess = await s.Db.Metadata.Select(x => x.LastRefreshUtc).SingleAsync();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        s.Factory.HttpDouble.Override = async (r, ct) =>
+        {
+            if (TwoOrderPage(r, id, other) is { } page) return page;
+            if (r.RequestUri!.Segments[^1] == id.ToString("D")) return new(HttpStatusCode.NotFound);
+            entered.SetResult();
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            return new(HttpStatusCode.InternalServerError);
+        };
+        var pending = s.Refresh.Refresh(s.Session, default);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            s.Factory.Clock.Now += TimeSpan.FromMinutes(1);
+            using var scope = s.Factory.Services.CreateScope();
+            var newer = scope.ServiceProvider.GetRequiredService<RefreshService>();
+            if (newerFails)
+            {
+                s.Factory.HttpDouble.Override = (r, _) => Task.FromResult(TwoOrderPage(r, id, other) ??
+                    (r.RequestUri!.Segments[^1] == id.ToString("D")
+                        ? FictionalNexaCartHttp.Json(FictionalNexaCartHttp.Detail(id, "SHIPPED"))
+                        : new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+                await Assert.ThrowsAsync<SourceFailure>(() => newer.Refresh(s.Session, default));
+            }
+            else
+            {
+                s.Factory.HttpDouble.Override = null;
+                Assert.Equal(1, await newer.Refresh(s.Session, default));
+            }
+        }
+        finally { release.TrySetResult(); }
+        await Assert.ThrowsAsync<SourceFailure>(() => pending);
+        if (newerFails)
+            Assert.Contains("SHIPPED", (await s.Db.SourceProblems.SingleAsync()).Reason);
+        else
+            Assert.Empty(await s.Db.SourceProblems.ToArrayAsync());
+        Assert.Equal(newerFails ? 0 : 1, await s.Export.Qualifying(s.Date).CountAsync());
+        Assert.Equal(newerFails ? lastSuccess : s.Factory.Clock.Now.UtcDateTime,
+            await s.Db.Metadata.Select(x => x.LastRefreshUtc).SingleAsync());
+    }
+
+    private static HttpResponseMessage? TwoOrderPage(HttpRequestMessage r, Guid first, Guid second) =>
+        r.RequestUri!.AbsolutePath != "/api/v1/admin/orders" ? null : r.RequestUri.Query.Contains("CONFIRMED")
+            ? FictionalNexaCartHttp.Page("CONFIRMED", total: 2, ids: [first, second])
+            : FictionalNexaCartHttp.Page("PROCESSING", total: 0, totalPages: 0);
+
+    [Fact]
     public async Task Filtered_absence_does_not_mean_cancelled_and_packed_orders_are_rechecked()
     {
         await using var s = new Scenario(); await s.Prepare(LocalState.Packed);
