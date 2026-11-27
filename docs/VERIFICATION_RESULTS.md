@@ -2,6 +2,34 @@
 
 This report records local verification of the working files. The dates below are the original check dates. The portfolio commit sequence was assembled afterward.
 
+## Review fixes — 2026-11-28
+
+Run with installed .NET SDK 10.0.115 and ASP.NET/.NET runtime 10.0.15. All SQLite checks used test-owned databases.
+
+Locked restore and local EF tool restore passed. The Release build reported zero warnings and errors. The full isolated xUnit suite passed 154 tests with zero failures or skips. The standalone symlink run passed both cases. The NuGet audit reported no known vulnerable direct or transitive packages for either project. EF reported no pending model changes.
+
+```bash
+dotnet restore FulfilDesk.slnx --locked-mode
+dotnet tool restore
+dotnet build FulfilDesk.slnx -c Release --no-restore
+dotnet test tests/FulfilDesk.Tests/FulfilDesk.Tests.csproj -c Release --no-build --filter FullyQualifiedName~Private_storage_rejects_existing_and_dangling_symlinks
+dotnet test FulfilDesk.slnx -c Release --no-build
+dotnet list FulfilDesk.slnx package --vulnerable --include-transitive
+dotnet ef migrations has-pending-model-changes --project src/FulfilDesk.Web --configuration Release --no-build
+```
+
+| Area | Evidence |
+| --- | --- |
+| Native form POSTs and dispatch downloads (F1, F8) | Chromium 156.0.8078.4 used its own Origin and Referer headers. Fictional roster upload, preview confirmation, token entry, availability, refresh, assignment, picking, both line checks and packing completed. Two acknowledged CSV downloads from one handoff page left the button enabled and wrote two audit rows. A native POST with its antiforgery field removed and a native POST from another origin both returned 400. HTTP tests separately reject invalid antiforgery and cross-origin requests carrying valid antiforgery. |
+| Refresh and export (F2, F3) | Two-order tests exercise a known cancellation or detail 404 followed by a later 500. The previous complete snapshot, last-success time, assignment and checks survive. The affected order is excluded on the handoff page and in CSV. Concurrent refreshes exercise older failed observations against newer results. A reversed replay with advancing page metadata fails, and overlapping pages/statuses still deduplicate. |
+| Board, order detail and roster (F4, F6) | Real SQLite HTTP tests check the 53-row backlog across two pages, date-preserving links, workload counts, destination-date choices, current-owner eligibility, historical handoff ownership and the date-independent timeline. A 204-change roster preview gives missing and newly ineligible employees priority and shows all changes across five read-only pages before confirmation. |
+| Storage and credentials (F5, F7, F9) | Explicit migration checks source ownership using read-only SQLite before schema updates. Byte comparisons cover rejection with pending schema work, missing ownership and a newer marker in an uncheckpointed WAL. SQLite can create WAL bookkeeping files while reading. Fresh and same-source migrations succeed. The independent symlink test passed for both existing and dangling targets. Delayed 401/403/429 responses leave replacement credentials usable, and current-generation responses still clear or throttle. |
+| Read-only demo | A fresh Release publish contained 47 files with no runtime data files. The packaged app passed all 50 local HTTP smoke checks. The full suite also exercises the demo's SQLite read-only boundary and fail-on-use outbound transport. |
+
+The browser reported zero JavaScript errors. It used a separate Kestrel instance and a fictional HTTP server on loopback. The production NexaCart transport issued eight GETs to the fixture. The xUnit form tests used TestServer and a controlled outbound message handler. The checks did not contact NexaCart or Emplyo. Both source repositories retained their earlier HEAD and porcelain status.
+
+**Live authenticated workflow remains unverified.** The remaining checks require a genuine Emplyo export, operator-entered NexaCart credential, and suitable real order. External HTTPS deployment and physical print output were outside this run.
+
 ## Original operational implementation — 2026-11-13
 
 This records the original operational implementation. Subsequent portfolio-mode work and its 137-test suite are recorded separately in [DEMO_VERIFICATION.md](DEMO_VERIFICATION.md). No public deployment is claimed by either local test suite.

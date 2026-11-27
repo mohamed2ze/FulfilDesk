@@ -11,6 +11,98 @@ namespace FulfilDesk.Tests;
 public sealed class HttpWorkflowTests
 {
     [Fact]
+    public async Task Board_pages_preserve_date_and_order_detail_uses_destination_team_and_current_owner()
+    {
+        await using var s = new Scenario();
+        await s.Prepare(LocalState.Assigned);
+        var currentDate = s.Date.ToString("yyyy-MM-dd");
+        var destination = s.Date.AddDays(1);
+        var destinationDate = destination.ToString("yyyy-MM-dd");
+        var secondRow = Forms.Csv(number: "DEST", name: "Destination Staff")[Forms.Header.Length..];
+        await s.Import(Forms.Csv(name: "Renamed Staff") + secondRow);
+        var second = await s.Db.Employees.Where(x => x.Number == "DEST").Select(x => x.Id).SingleAsync();
+        await s.Workflow.SetAvailability(second, destination, true, 0, default);
+        var backlog = Enumerable.Range(1, 53).Select(i => Guid.Parse($"30000000-0000-4000-8000-{i:000000000000}")).ToArray();
+        s.Db.Orders.AddRange(backlog.Reverse().Select(id => new OrderWork
+        {
+            Id = id, SourceStatus = "CONFIRMED", SourceCheckedAtUtc = s.Factory.Clock.Now.UtcDateTime,
+            Lines = [new() { Sku = "FICTIONAL", Name = "Fictional unit", Quantity = 1 }]
+        }));
+        await s.Db.SaveChangesAsync();
+
+        using var browser = s.Factory.Browser();
+        var pageOne = await Forms.Document(browser, $"/?Date={currentDate}");
+        Assert.Equal("53", pageOne.QuerySelector(".stats strong")!.TextContent);
+        Assert.Contains("1 orders · 5 units · 0 packed", pageOne.Body!.TextContent);
+        Assert.Equal(backlog[..50].Select(x => x.ToString("D")), pageOne.QuerySelectorAll("table td:first-child code").Select(x => x.TextContent));
+        var next = pageOne.QuerySelector("nav[aria-label='Unassigned orders pages'] a")!.GetAttribute("href")!;
+        Assert.Contains($"Date={currentDate}", next);
+        var pageTwo = await Forms.Document(browser, next);
+        Assert.Equal("53", pageTwo.QuerySelector(".stats strong")!.TextContent);
+        Assert.Equal(backlog[50..].Select(x => x.ToString("D")), pageTwo.QuerySelectorAll("table td:first-child code").Select(x => x.TextContent));
+
+        var id = FictionalNexaCartHttp.OrderId;
+        var orderUrl = $"/Order/{id}?destination={destinationDate}";
+        var order = await Forms.Document(browser, orderUrl);
+        Assert.Contains("Fictional Staff", order.QuerySelector("aside")!.TextContent);
+        Assert.Equal(new[] { "Choose owner", "Destination Staff (DEST)" }, order.QuerySelectorAll("#employee option").Select(x => x.TextContent));
+        Assert.False(order.QuerySelector("form[action*='handler=Start'] button")!.HasAttribute("disabled"));
+        await s.Workflow.SetAvailability(s.EmployeeId, s.Date, false, 1, default);
+        order = await Forms.Document(browser, orderUrl);
+        Assert.True(order.QuerySelector("form[action*='handler=Start'] button")!.HasAttribute("disabled"));
+
+        var history = await Forms.Document(browser, $"/History?Date={currentDate}");
+        var other = await Forms.Document(browser, $"/History?Date={destinationDate}");
+        Assert.Contains("Fictional Staff", history.QuerySelector("table")!.TextContent);
+        Assert.DoesNotContain("Renamed Staff", history.QuerySelector("table")!.TextContent);
+        Assert.Null(other.QuerySelector("table"));
+        Assert.NotEmpty(history.QuerySelectorAll(".timeline li"));
+        Assert.Equal(history.QuerySelector(".timeline")!.TextContent, other.QuerySelector(".timeline")!.TextContent);
+    }
+
+    [Fact]
+    public async Task Large_roster_preview_prioritizes_availability_losses_and_every_change_is_reviewable()
+    {
+        await using var s = new Scenario();
+        using var browser = s.Factory.Browser();
+        static string Row(string number, string status = "Active") => Forms.Csv(number, status: status)[Forms.Header.Length..];
+        await Forms.Import(browser, Forms.Header + Row("WILL-BE-MISSING") + Row("WILL-BE-INELIGIBLE"));
+        var missing = await s.Db.Employees.Where(x => x.Number == "WILL-BE-MISSING").Select(x => x.Id).SingleAsync();
+        await s.Workflow.SetAvailability(missing, s.Date, true, 0, default);
+        var revision = await s.Db.Metadata.Select(x => x.Revision).SingleAsync();
+        var additions = Enumerable.Range(1, 201).Select(i => $"NEW-{i:000}").ToArray();
+        await Forms.Upload(browser, Forms.Header + string.Concat(additions.Select(x => Row(x))) + Row("WILL-BE-INELIGIBLE", "OnLeave"));
+
+        var seen = new List<string>();
+        var previewUrl = "/Roster";
+        var previewId = "";
+        for (var page = 1; page <= 5; page++)
+        {
+            var doc = await Forms.Document(browser, previewUrl);
+            var preview = doc.QuerySelector(".preview")!;
+            Assert.Equal(new[] { "201", "1", "1", "2" }, preview.QuerySelectorAll("p strong").Select(x => x.TextContent));
+            var id = ((IHtmlInputElement)preview.QuerySelector("input[name=previewId]")!).Value;
+            if (page == 1) previewId = id;
+            Assert.Equal(previewId, id);
+            seen.AddRange(preview.QuerySelectorAll("tbody tr").Select(row => string.Join('|', row.Children.Select(cell => cell.TextContent))));
+            Assert.Contains($"Page {page} of 5", preview.QuerySelector("nav")!.TextContent);
+            var next = preview.QuerySelectorAll("nav a").SingleOrDefault(link => link.TextContent.Contains("Next"));
+            if (page < 5) previewUrl = next!.GetAttribute("href")!;
+            else Assert.Null(next);
+        }
+        Assert.StartsWith("WILL-BE-MISSING|", seen[0]);
+        Assert.StartsWith("WILL-BE-INELIGIBLE|", seen[1]);
+        Assert.EndsWith("Becomes ineligible", seen[1]);
+        Assert.Equal(204, seen.Count);
+        Assert.Equal(additions, seen.Where(x => x.EndsWith("|Add")).Select(x => x.Split('|')[0]));
+        Assert.Equal(revision, await s.Db.Metadata.Select(x => x.Revision).SingleAsync());
+        Assert.True(await s.Db.Availability.AnyAsync(x => x.EmployeeId == missing && x.Available));
+        Assert.Equal(HttpStatusCode.Redirect, (await Forms.Post(browser, previewUrl, "Confirm", new() { ["fullDirectory"] = "true" })).StatusCode);
+        Assert.Equal(202, await s.Db.Employees.CountAsync(x => x.IsCurrent));
+        Assert.False(await s.Db.Availability.AnyAsync(x => x.EmployeeId == missing && x.Available));
+    }
+
+    [Fact]
     public async Task Actual_forms_complete_workflow_with_CSRF_real_SQLite_and_labelled_HTTP_test_double_then_reopen()
     {
         using var data = new DeskTestDirectory();
