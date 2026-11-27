@@ -115,7 +115,7 @@ FulfilDesk__NexaCartBaseUrl=http://127.0.0.1:8080
 FulfilDesk__DataDirectory=App_Data
 ```
 
-ASP.NET Core does not load `.env` files. Load local settings explicitly in the shell before starting the application.
+ASP.NET Core does not load `.env` files. Setup uses the explicit shell-loading step in [README.md](../README.md).
 
 No token/password/JWT-signing-secret variable belongs in this template. The app must not need NexaCart's signing secret, a source connection string or Emplyo User Secrets.
 
