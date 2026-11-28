@@ -4,7 +4,7 @@ The same Razor Pages application opens with fictional staff, orders, and history
 
 ## Local verification and preview
 
-To verify a packaged release, publish it from a shell without operational settings. To browse the app from source, use the [README quick start](../README.md#run-the-demo).
+To run or verify the optional preview, publish it from a shell without operational settings. The primary [workstation setup](../README.md#set-up-the-workstation) uses operational mode.
 
 ```bash
 dotnet restore FulfilDesk.slnx --locked-mode

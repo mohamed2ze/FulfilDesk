@@ -5,12 +5,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FulfilDesk.Web.Services;
 
-public enum WorkAction { Assign, Start, Check, Pack }
+public enum WorkAction { Assign, Start, Check, CheckAll, Pack }
 public sealed record WorkChange(Guid OrderId, long Version, WorkAction Action, int? EmployeeId = null,
     DateOnly? Date = null, string? Reason = null, int? LineId = null, bool Checked = false);
+public sealed record BatchAssignItem(Guid OrderId, long Version);
 
 public sealed class WorkflowService(DeskDb db, DeskWriter writer, NexaCartClient source, RefreshService refresh, TimeProvider clock, DeskSettings settings)
 {
+    public const int MaxBatchAssign = 50;
+    private sealed record AssignmentRead(BatchAssignItem Item, SourceOrder? Detail, DateTime StartedUtc, DateTime CheckedUtc);
+
     public Task<bool> OpenBatch(DateOnly date, CancellationToken ct) => writer.Run(async _ =>
     {
         await BatchFor(date, ct);
@@ -73,10 +77,7 @@ public sealed class WorkflowService(DeskDb db, DeskWriter writer, NexaCartClient
                     if (order.State != LocalState.Unassigned && string.IsNullOrWhiteSpace(input.Reason)) throw new DeskException("A reason is required when reassigning or moving unfinished work. Checked items carry over.");
                     if (input.Reason?.Length > 500) throw new DeskException("Reassignment reason must be at most 500 characters.");
                     var previous = order.State == LocalState.Unassigned ? "Unassigned" : $"{order.AssignedNumber} / {order.AssignedName} / {order.Batch!.WorkDate:yyyy-MM-dd}";
-                    order.EmployeeId = employee.Id; order.AssignedName = employee.Name; order.AssignedNumber = employee.Number;
-                    order.Batch = await BatchFor(input.Date.Value, ct);
-                    if (order.State == LocalState.Unassigned) order.State = LocalState.Assigned;
-                    writer.Event("Ownership assigned/moved", order.Id, $"{previous} → {employee.Number} / {employee.Name} / {input.Date.Value:yyyy-MM-dd}. Reason: {input.Reason ?? "Initial assignment"}. Checklist retained.");
+                    ApplyAssignment(order, employee, await BatchFor(input.Date.Value, ct), previous, input.Reason ?? "Initial assignment");
                     break;
                 case WorkAction.Start:
                     await RequireOwner(order, ct);
@@ -91,6 +92,19 @@ public sealed class WorkflowService(DeskDb db, DeskWriter writer, NexaCartClient
                     line.IsChecked = input.Checked; line.CheckedAtUtc = input.Checked ? clock.GetUtcNow().UtcDateTime : null;
                     writer.Event("Pick check changed", order.Id, $"Line #{line.Id}: {(input.Checked ? "full required quantity checked" : "unchecked")}.");
                     break;
+                case WorkAction.CheckAll:
+                    await RequireOwner(order, ct);
+                    if (order.State != LocalState.Picking) throw new DeskException("Start picking before checking lines.");
+                    var remaining = order.Lines.Where(x => !x.IsChecked).ToArray();
+                    if (remaining.Length == 0) throw new DeskException("All lines are already checked.");
+                    var checkedAt = clock.GetUtcNow().UtcDateTime;
+                    foreach (var item in remaining)
+                    {
+                        item.IsChecked = true;
+                        item.CheckedAtUtc = checkedAt;
+                    }
+                    writer.Event("All remaining lines checked", order.Id, $"{remaining.Length} remaining line(s) confirmed for full required quantity.");
+                    break;
                 case WorkAction.Pack:
                     await RequireOwner(order, ct);
                     if (order.State != LocalState.Picking || order.Lines.Any(x => !x.IsChecked)) throw new DeskException("Packing requires Picking state and every line's full quantity checked.");
@@ -102,6 +116,99 @@ public sealed class WorkflowService(DeskDb db, DeskWriter writer, NexaCartClient
             return (string?)null;
         }, ct: ct);
         if (blocked != null) throw new DeskException(blocked); // Observation committed; requested forward action was not.
+    }
+
+    public async Task<int> BatchAssign(IReadOnlyList<BatchAssignItem> items, int employeeId, DateOnly date, LocalSession session, CancellationToken ct)
+    {
+        settings.RequireOperational();
+        if (items.Count == 0) throw new DeskException("Select at least one unassigned order to batch-assign.");
+        if (items.Count > MaxBatchAssign) throw new DeskException($"Batch assignment is limited to {MaxBatchAssign} orders per request.");
+        var ids = items.Select(x => x.OrderId).ToArray();
+        if (ids.Distinct().Count() != items.Count)
+            throw new DeskException("Duplicate order selections are not allowed in a batch assignment.");
+
+        await EligibleEmployee(employeeId, date, ct);
+        var initial = await db.Orders.AsNoTracking().Include(x => x.Lines)
+            .Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        foreach (var item in items) RequireUnassignedVersion(initial, item);
+
+        // Every detail GET finishes before the single assignment transaction opens.
+        var reads = new List<AssignmentRead>(items.Count);
+        var blockers = new List<(BatchAssignItem Item, DateTime StartedUtc, string Reason)>();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(120));
+        try
+        {
+            foreach (var item in items)
+            {
+                var startedUtc = clock.GetUtcNow().UtcDateTime;
+                try
+                {
+                    var detail = await source.Detail(item.OrderId, session, deadline.Token);
+                    OrderSnapshots.Validate(initial[item.OrderId], detail);
+                    reads.Add(new(item, detail, startedUtc, clock.GetUtcNow().UtcDateTime));
+                    if (OrderSnapshots.BlockReason(detail) is { } reason) blockers.Add((item, startedUtc, reason));
+                }
+                catch (SourceFailure ex) when (ex.Compatibility)
+                {
+                    blockers.Add((item, startedUtc, ex.Message));
+                    throw;
+                }
+            }
+        }
+        catch (Exception ex) when (blockers.Count > 0 && ex is SourceFailure or DeskException or OperationCanceledException)
+        {
+            await writer.Run(async _ =>
+            {
+                foreach (var (item, startedUtc, reason) in blockers)
+                    await refresh.RecordProblem(item.OrderId, item.Version, startedUtc, reason, CancellationToken.None);
+                return true;
+            });
+            throw;
+        }
+
+        var firstBlocked = await writer.Run(async _ =>
+        {
+            var employee = await EligibleEmployee(employeeId, date, ct);
+            var current = await db.Orders.Include(x => x.Lines).Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+            var problems = await db.SourceProblems.Where(x => ids.Contains(x.OrderId)).ToDictionaryAsync(x => x.OrderId, ct);
+            foreach (var read in reads)
+            {
+                var order = RequireUnassignedVersion(current, read.Item);
+                if (problems.TryGetValue(order.Id, out var problem) && problem.AtUtc > read.StartedUtc)
+                    throw new DeskException(Rules.Stale);
+                OrderSnapshots.Validate(order, read.Detail);
+                OrderSnapshots.Apply(order, read.Detail, read.CheckedUtc, writer);
+                if (problem != null) db.SourceProblems.Remove(problem);
+            }
+            if (blockers.Count > 0) return (Guid?)blockers[0].Item.OrderId;
+
+            var batch = await BatchFor(date, ct);
+            foreach (var item in items)
+                ApplyAssignment(current[item.OrderId], employee, batch, "Unassigned", "Batch assignment");
+            return null;
+        }, ct: ct);
+
+        if (firstBlocked is { } id)
+            throw new DeskException($"Batch assignment stopped. {blockers.Count} selected order(s) failed the source check, starting with {id:D}. Resolve the blockers and select orders again.");
+        return items.Count;
+    }
+
+    private static OrderWork RequireUnassignedVersion(Dictionary<Guid, OrderWork> orders, BatchAssignItem item)
+    {
+        if (!orders.TryGetValue(item.OrderId, out var order) || order.State != LocalState.Unassigned || order.Version != item.Version)
+            throw new DeskException(Rules.Stale);
+        return order;
+    }
+
+    private void ApplyAssignment(OrderWork order, Employee employee, Batch batch, string previous, string reason)
+    {
+        order.EmployeeId = employee.Id;
+        order.AssignedName = employee.Name;
+        order.AssignedNumber = employee.Number;
+        order.Batch = batch;
+        if (order.State == LocalState.Unassigned) order.State = LocalState.Assigned;
+        writer.Event("Ownership assigned/moved", order.Id, $"{previous} → {employee.Number} / {employee.Name} / {batch.WorkDate:yyyy-MM-dd}. Reason: {reason}. Checklist retained.");
     }
 
     private async Task<Employee> EligibleEmployee(int id, DateOnly date, CancellationToken ct)

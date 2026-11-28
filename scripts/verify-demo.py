@@ -55,7 +55,7 @@ def main():
 
     paths = ["/", "/Roster", "/Connection", "/History", "/History?Date=2026-11-12"]
     paths += ["/Order/" + order(i) for i in range(1, 13)]
-    paths += ["/Print/" + order(4), "/Print/" + order(5)]
+    paths += ["/Print/" + order(4), "/Print/" + order(5), "/Print/Shift"]
     history = None
     for path in paths:
         content, _ = request(path)
@@ -64,7 +64,9 @@ def main():
         assert b'method="post"' not in content.lower(), "Operational form exposed"
         if path == "/History":
             history = content
-        if path.startswith("/Print/"):
+        if path == "/Print/Shift":
+            assert b"FICTIONAL SHIFT PICK LIST" in content and b"DEMO-TOTE" in content
+        elif path.startswith("/Print/"):
             assert b"FICTIONAL SAMPLE PICK LIST" in content and b"DEMO-TOTE" in content
     for path in ["/css/site.css", "/js/site.js", "/favicon.svg", "/healthz"]:
         request(path)
@@ -79,11 +81,11 @@ def main():
     assert len(rows) == 2 and {row["OrderId"] for row in rows} == {order(5), order(6)}, "Incorrect qualifying sample rows"
     assert all(row["DataClassification"] == "FICTIONAL PORTFOLIO DEMO - NOT FOR DISPATCH" for row in rows)
     handlers = {
-        "/": ["Open", "Availability", "Refresh", "Assign"],
+        "/": ["Open", "Availability", "Refresh", "Assign", "BatchAssign"],
         "/Connection": ["Connect", "Disconnect"],
         "/Roster": ["Preview", "Confirm", "Cancel"],
         "/History": ["Export", "Sample"],
-        "/Order/" + order(4): ["Start", "Check", "Pack", "Assign"],
+        "/Order/" + order(4): ["Start", "Check", "CheckAll", "Pack", "Assign", "Recheck"],
     }
     for path, names in handlers.items():
         for name in names:

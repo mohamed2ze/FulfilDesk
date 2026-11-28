@@ -1,20 +1,33 @@
-using FulfilDesk.Web.Data;
 using FulfilDesk.Web.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace FulfilDesk.Web.Pages;
 
-public sealed record RosterEmployee(string Number, string Name, string Department, string Position, string Status, bool Current);
-public sealed class RosterModel(RosterService roster, CurrentSession session, DeskDb db) : DeskPage
+public sealed class RosterModel(RosterService roster, CurrentSession session, DeskQueries queries) : DeskPage
 {
     private const int PreviewPageSize = 50;
     [BindProperty(SupportsGet = true)] public int PreviewPage { get; set; } = 1;
+    [BindProperty(SupportsGet = true)] public int RosterPage { get; set; } = 1;
+    [BindProperty(SupportsGet = true)] public string? Search { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Status { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Membership { get; set; }
+    public RosterFilter Filter => new(Search, Status, Membership, RosterPage);
+    public RosterListView Saved { get; private set; } = null!;
     public RosterPreview? Preview { get; private set; }
     public int PreviewPages { get; private set; }
     public PreviewChange[] Changes { get; private set; } = [];
-    public RosterEmployee[] Employees { get; private set; } = [];
-    public DateTime? Imported { get; private set; }
+
+    public Dictionary<string, string> Routes(int rosterPage, int previewPage = 1)
+    {
+        var routes = new Dictionary<string, string>();
+        if (rosterPage > 1) routes["RosterPage"] = rosterPage.ToString();
+        if (previewPage > 1) routes["PreviewPage"] = previewPage.ToString();
+        if (!string.IsNullOrWhiteSpace(Search)) routes["Search"] = Search;
+        if (!string.IsNullOrWhiteSpace(Status)) routes["Status"] = Status;
+        if (!string.IsNullOrWhiteSpace(Membership)) routes["Membership"] = Membership;
+        return routes;
+    }
+
     public async Task OnGetAsync(CancellationToken ct)
     {
         Preview = session.Value.Preview;
@@ -24,8 +37,7 @@ public sealed class RosterModel(RosterService roster, CurrentSession session, De
             PreviewPage = Math.Clamp(PreviewPage, 1, PreviewPages);
             Changes = preview.Changes.Skip((PreviewPage - 1) * PreviewPageSize).Take(PreviewPageSize).ToArray();
         }
-        Employees = await db.Employees.AsNoTracking().OrderBy(x => x.Number).Select(x => new RosterEmployee(x.Number, x.Name, x.Department, x.Position, x.Status, x.IsCurrent)).ToArrayAsync(ct);
-        Imported = await db.Imports.OrderByDescending(x => x.Id).Select(x => (DateTime?)x.ImportedAtUtc).FirstOrDefaultAsync(ct);
+        Saved = await queries.Roster(Filter, ct);
     }
     public async Task<IActionResult> OnPostPreviewAsync(IFormFile? directory, CancellationToken ct)
     {
@@ -42,7 +54,7 @@ public sealed class RosterModel(RosterService roster, CurrentSession session, De
     public async Task<IActionResult> OnPostConfirmAsync(string previewId, bool fullDirectory, CancellationToken ct)
     {
         if (!ModelState.IsValid) { await OnGetAsync(ct); return Page(); }
-        try { await roster.Commit(session.Value, previewId, fullDirectory, ct); return RedirectToPage(new { imported = true }); }
+        try { await roster.Commit(session.Value, previewId, fullDirectory, ct); return RedirectToPage(); }
         catch (Exception ex) when (SafeError(ex)) { await OnGetAsync(ct); return Page(); }
     }
     public IActionResult OnPostCancel() { session.Value.Preview = null; return RedirectToPage(); }

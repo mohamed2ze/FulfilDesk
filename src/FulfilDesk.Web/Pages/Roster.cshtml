@@ -1,23 +1,57 @@
 @page
 @model RosterModel
-@{ ViewData["Title"] = "Team roster"; }
-<div class="page-heading"><div><p class="eyebrow">SETUP / EMPLYO</p><h1>Team roster</h1><p class="subtitle">@(Desk.IsDemo ? "Fictional directory showing eligibility and retained history." : "Import the full directory, then set availability for each work date.")</p></div><span class="pill">@(Desk.IsDemo ? "Fictional snapshot" : "Manual CSV import")</span></div>
+@{ ViewData["Title"] = "Team roster"; var saved = Model.Saved; }
+<div class="page-heading"><div><h1>Team roster</h1><p class="subtitle">@(Desk.IsDemo ? "Fictional directory showing eligibility and retained history." : "Import the full directory, then set availability for each work date.")</p></div><span class="pill">@(Desk.IsDemo ? "Fictional snapshot" : "Manual CSV import")</span></div>
 <partial name="_Validation" model="ViewData.ModelState" />
 @if (Desk.IsDemo) { <section class="panel"><h2>A fictional team, not an HR connection</h2><p>These sample people illustrate Active, OnLeave and missing-directory states. Availability is manually declared for the sample work date; Active employment alone does not imply presence.</p><p class="notice">Uploads and roster replacement are disabled server-side. Do not submit real employee information.</p></section> }
 else { <section class="panel"><h2>Import a full directory</h2><p>In Emplyo, sign in as HR/Administrator → Reports → Employee directory (<code>/Reports/ExportEmployees</code>). Leave department and status filters empty.</p><form method="post" enctype="multipart/form-data" asp-page-handler="Preview" class="upload"><label for="directory">UTF-8 employee-directory CSV (up to 5 MiB / 10,000 rows)</label><input id="directory" name="directory" type="file" accept=".csv,text/csv" required /><button data-busy="Validating…">Validate &amp; preview</button></form><p class="caption">No raw file is retained. Email, manager, type, hire date and location are discarded after validation. A new employee number is a new identity; names/emails are never used to merge staff.</p></section> }
 @if (!Desk.IsDemo && Model.Preview is { } p) {
-<section class="panel preview"><p class="eyebrow">REVIEW BEFORE COMMIT</p><h2>Preview: @p.Rows.Length employees</h2><p><strong>@p.Added</strong> additions · <strong>@p.Updated</strong> updates · <strong>@p.Missing</strong> missing · <strong>@p.Ineligible</strong> become ineligible</p><p>Current roster is unchanged. Preview expires @p.ExpiresAt.ToString("u"). Missing/ineligible employees keep historical assignments; current/future availability is cleared. Continuing Active staff retain explicit availability.</p>
+<section class="panel preview"><h2>Preview: @p.Rows.Length employees</h2><p><strong>@p.Added</strong> additions · <strong>@p.Updated</strong> updates · <strong>@p.Missing</strong> missing · <strong>@p.Ineligible</strong> become ineligible</p><p>Current roster is unchanged. Preview expires @p.ExpiresAt.ToString("u"). Missing/ineligible employees keep historical assignments; current/future availability is cleared. Continuing Active staff retain explicit availability.</p>
 <div class="table-wrap"><table><thead><tr><th>Employee number</th><th>Name</th><th>Change</th></tr></thead><tbody>@foreach (var c in Model.Changes) { <tr><td>@c.Number</td><td>@c.Name</td><td>@c.Change</td></tr> }</tbody></table></div><p class="caption">@p.Changes.Length changes. Missing and newly ineligible employees are shown first. Confirmation applies the complete preview.</p>
 @if (Model.PreviewPages > 1) {
 <nav class="inline" aria-label="Roster preview pages">
-    @if (Model.PreviewPage > 1) { <a asp-page="/Roster" asp-route-PreviewPage="@(Model.PreviewPage - 1)">← Previous</a> }
+    @if (Model.PreviewPage > 1) { <a asp-page="/Roster" asp-all-route-data="@Model.Routes(saved.Page, Model.PreviewPage - 1)">← Previous</a> }
     <span>Page @Model.PreviewPage of @Model.PreviewPages</span>
-    @if (Model.PreviewPage < Model.PreviewPages) { <a asp-page="/Roster" asp-route-PreviewPage="@(Model.PreviewPage + 1)">Next →</a> }
+    @if (Model.PreviewPage < Model.PreviewPages) { <a asp-page="/Roster" asp-all-route-data="@Model.Routes(saved.Page, Model.PreviewPage + 1)">Next →</a> }
 </nav>
 }
-<form method="post" asp-page-handler="Confirm" asp-route-PreviewPage="@Model.PreviewPage"><input name="previewId" value="@p.Id" type="hidden" /><label class="check-label"><input type="checkbox" name="fullDirectory" value="true" required /> I confirm this is the full, unfiltered Emplyo employee directory.</label><button>Confirm roster replacement</button></form><form method="post" asp-page-handler="Cancel"><button class="secondary">Discard preview</button></form></section>
+<form method="post" asp-page-handler="Confirm" asp-all-route-data="@Model.Routes(saved.Page, Model.PreviewPage)"><input name="previewId" value="@p.Id" type="hidden" /><label class="check-label"><input type="checkbox" name="fullDirectory" value="true" required /> I confirm this is the full, unfiltered Emplyo employee directory.</label><button>Confirm roster replacement</button></form><form method="post" asp-page-handler="Cancel"><button class="secondary">Discard preview</button></form></section>
 }
-<section class="panel"><div class="section-heading"><div><h2>@(Desk.IsDemo ? "Sample roster" : "Saved roster")</h2><p class="muted">@(Desk.IsDemo ? "Fictional roster prepared:" : "Imported locally:") @(Model.Imported?.ToString("u") ?? "never"). This is not a source-export timestamp.</p></div><span class="pill">@Model.Employees.Count(x => x.Current) current employees</span></div>
-@if (Model.Employees.Length == 0) { <p class="empty">No roster imported yet.</p> } else { <div class="table-wrap"><table><thead><tr><th>Number</th><th>Employee</th><th>Department / position</th><th>Source employment status</th><th>Snapshot membership</th></tr></thead><tbody>@foreach (var e in Model.Employees) { <tr><td>@e.Number</td><td>@e.Name</td><td>@e.Department<small class="block">@e.Position</small></td><td>@e.Status</td><td>@(e.Current ? "Current import" : "Missing — history retained")</td></tr> }</tbody></table></div> }
+<section class="panel" id="saved-roster">
+    <div class="section-heading">
+        <div><h2>@(Desk.IsDemo ? "Sample roster" : "Saved roster")</h2>
+        <p class="muted">Imported locally @(saved.ImportedAtUtc?.ToString("u") ?? "never").</p></div>
+        <span class="pill">@saved.CurrentCount current · @saved.ActiveCount active</span>
+    </div>
+    <form method="get" asp-fragment="saved-roster" class="filter-grid">
+        @if (Model.PreviewPage > 1) { <input type="hidden" name="PreviewPage" value="@Model.PreviewPage" /> }
+        <div><label asp-for="Search">Name, number, or department</label><input asp-for="Search" type="search" maxlength="100" /></div>
+        <div><label asp-for="Status">Employment status</label><select asp-for="Status">
+            <option value="">All statuses</option>
+            @foreach (var status in Rules.EmploymentStatuses.Order()) { <option value="@status">@status</option> }
+        </select></div>
+        <div><label asp-for="Membership">Directory membership</label><select asp-for="Membership">
+            <option value="">All employees</option><option value="current">Current import</option><option value="missing">Missing from import</option>
+        </select></div>
+        <button class="secondary">Apply filters</button>
+        @if (Model.Filter.HasAny) { <a asp-page="/Roster" asp-route-PreviewPage="@Model.PreviewPage" asp-fragment="saved-roster">Clear filters</a> }
+    </form>
+    @if (saved.Items.Length == 0) {
+        <p class="empty">@(saved.TotalCount == 0 ? "No roster imported yet." : "No employees match these filters.")</p>
+    } else {
+        <div class="table-wrap"><table class="dense-table">
+            <thead><tr><th scope="col">Employee number</th><th scope="col">Employee</th><th scope="col">Department / position</th><th scope="col">Employment status</th><th scope="col">Directory membership</th></tr></thead>
+            <tbody>@foreach (var e in saved.Items) {
+                <tr><td>@e.Number</td><td>@e.Name</td><td>@e.Department<small class="block">@e.Position</small></td>
+                <td><span class="pill @(e.Status == "Active" ? "" : "source-status")">@e.Status</span></td>
+                <td>@(e.Current ? "Current import" : "Missing · history retained")</td></tr>
+            }</tbody>
+        </table></div>
+        <nav class="inline pagination" aria-label="Saved roster pages">
+            @if (saved.Page > 1) { <a asp-page="/Roster" asp-all-route-data="@Model.Routes(saved.Page - 1, Model.PreviewPage)" asp-fragment="saved-roster">← Previous</a> }
+            <span>Page @saved.Page of @saved.Pages · @saved.FilteredCount of @saved.TotalCount employees</span>
+            @if (saved.Page < saved.Pages) { <a asp-page="/Roster" asp-all-route-data="@Model.Routes(saved.Page + 1, Model.PreviewPage)" asp-fragment="saved-roster">Next →</a> }
+        </nav>
+    }
 </section>
-<p class="caption">Employee-number reuse/renaming cannot be detected reliably by this export. Resolve identity uncertainty in Emplyo; FulfilDesk never guesses continuity.</p>
+<p class="caption">Resolve employee number changes or reuse in Emplyo before importing the directory.</p>

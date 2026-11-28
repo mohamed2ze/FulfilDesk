@@ -111,6 +111,8 @@ public sealed class RefreshAttempt
     public int Id { get; set; }
     public DateTime AtUtc { get; set; }
     public bool Success { get; set; }
+    public int? OrdersChecked { get; set; }
+    public long? DurationMs { get; set; }
     public string Message { get; set; } = "";
 }
 

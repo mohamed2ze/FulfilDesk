@@ -34,12 +34,12 @@ public sealed class HttpWorkflowTests
         var pageOne = await Forms.Document(browser, $"/?Date={currentDate}");
         Assert.Equal("53", pageOne.QuerySelector(".stats strong")!.TextContent);
         Assert.Contains("1 orders · 5 units · 0 packed", pageOne.Body!.TextContent);
-        Assert.Equal(backlog[..50].Select(x => x.ToString("D")), pageOne.QuerySelectorAll("table td:first-child code").Select(x => x.TextContent));
+        Assert.Equal(backlog[..50].Select(x => x.ToString("D")), pageOne.QuerySelectorAll("[aria-labelledby=backlog-heading] td:first-child code").Select(x => x.TextContent));
         var next = pageOne.QuerySelector("nav[aria-label='Unassigned orders pages'] a")!.GetAttribute("href")!;
         Assert.Contains($"Date={currentDate}", next);
         var pageTwo = await Forms.Document(browser, next);
         Assert.Equal("53", pageTwo.QuerySelector(".stats strong")!.TextContent);
-        Assert.Equal(backlog[50..].Select(x => x.ToString("D")), pageTwo.QuerySelectorAll("table td:first-child code").Select(x => x.TextContent));
+        Assert.Equal(backlog[50..].Select(x => x.ToString("D")), pageTwo.QuerySelectorAll("[aria-labelledby=backlog-heading] td:first-child code").Select(x => x.TextContent));
 
         var id = FictionalNexaCartHttp.OrderId;
         var orderUrl = $"/Order/{id}?destination={destinationDate}";

@@ -15,7 +15,7 @@ if (builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren().Any() ||
     throw new DeskException("Use only ASPNETCORE_URLS for the single loopback listener; Kestrel endpoints/HTTP_PORTS overrides are not supported.");
 if (string.Equals(builder.Configuration["FORWARDEDHEADERS_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
     throw new DeskException("Automatic forwarded-header trust is not supported. FulfilDesk validates its configured origin explicitly.");
-if (demo && args.Contains("migrate"))
+if (demo && (args.Contains("migrate") || args.Contains("check")))
     throw new DeskException("Demo maintenance is disabled; startup generates only a fresh fictional database.");
 var endpoints = demo ? DemoHosting.Validate(builder.Configuration) :
     (Listener: NetworkBoundary.BaseUrl(builder.Configuration["urls"] ?? "http://127.0.0.1:5090"), Origin: (Uri?)null);
@@ -82,6 +82,31 @@ await using (var scope = app.Services.CreateAsyncScope())
         Console.WriteLine("FulfilDesk private SQLite migrations applied. No source system contacted.");
         return;
     }
+    if (!demo && args.Length == 1 && args[0] == "check")
+    {
+        var dbFile = Path.Combine(data, "fulfildesk.db");
+        if (!File.Exists(dbFile))
+            throw new DeskException("FulfilDesk database absent. Run: dotnet run --project src/FulfilDesk.Web --no-launch-profile -- migrate");
+        await Storage.RequireSourceOwnership(data, source);
+        if ((await db.Database.GetPendingMigrationsAsync()).Any())
+            throw new DeskException("FulfilDesk schema outdated. Run: dotnet run --project src/FulfilDesk.Web --no-launch-profile -- migrate");
+        var diag = await scope.ServiceProvider.GetRequiredService<DeskQueries>().Diagnostics(CancellationToken.None);
+        var lastAttempt = diag.RecentAttempts.FirstOrDefault();
+        Console.WriteLine("FulfilDesk operational check: OK");
+        Console.WriteLine($"  Listener: {listener.AbsoluteUri}");
+        Console.WriteLine($"  Bound NexaCart source: {diag.SourceUrl}");
+        Console.WriteLine($"  Schema migrations applied: {diag.AppliedMigrations.Length} (Revision {diag.Revision})");
+        Console.WriteLine($"  Orders: {diag.TrackedOrders} tracked, {diag.UnassignedOrders} unassigned, {diag.BlockedOrders} blocked");
+        Console.WriteLine($"  Roster: {diag.CurrentEmployees} current ({diag.ActiveEmployees} Active), {diag.BatchesCount} work-date batches, {diag.ActivityCount} activity events");
+        Console.WriteLine($"  Last complete refresh: {diag.LastRefreshUtc?.ToString("u") ?? "never"}");
+        if (lastAttempt != null)
+        {
+            Console.WriteLine($"  Latest refresh attempt: {(lastAttempt.Success ? "Success" : "Failed")} at {lastAttempt.AtUtc:u}");
+            if (lastAttempt.OrdersChecked is { } count && lastAttempt.DurationMs is { } milliseconds)
+                Console.WriteLine($"  Refresh metrics: {count} orders checked, {milliseconds} ms");
+        }
+        return;
+    }
     if (!File.Exists(Path.Combine(data, "fulfildesk.db")) || (await db.Database.GetPendingMigrationsAsync()).Any())
         throw new DeskException("FulfilDesk schema absent/outdated. Run: dotnet run --project src/FulfilDesk.Web --no-launch-profile -- migrate");
     var existing = await db.Metadata.AsNoTracking().SingleOrDefaultAsync();
@@ -127,7 +152,7 @@ app.Use(async (context, next) =>
     }
     try
     {
-        if (!demo) context.Items[typeof(LocalSession)] = app.Services.GetRequiredService<LocalSessions>().Get(context);
+        if (!demo && context.Request.Path != "/healthz") context.Items[typeof(LocalSession)] = app.Services.GetRequiredService<LocalSessions>().Get(context);
         await next(context);
     }
     catch (Microsoft.AspNetCore.Http.BadHttpRequestException)
@@ -142,7 +167,7 @@ app.Use(async (context, next) =>
 });
 app.UseStaticFiles();
 app.UseRouting();
-if (demo) app.MapGet("/healthz", () => Results.Text("FulfilDesk fictional read-only demo"));
+app.MapGet("/healthz", () => Results.Text(demo ? "FulfilDesk fictional read-only demo" : "FulfilDesk operational"));
 app.MapRazorPages();
 await app.RunAsync();
 

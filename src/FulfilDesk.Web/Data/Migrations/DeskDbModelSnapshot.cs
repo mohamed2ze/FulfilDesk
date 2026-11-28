@@ -39,6 +39,12 @@ namespace FulfilDesk.Web.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Action");
+
+                    b.HasIndex("AtUtc");
+
+                    b.HasIndex("OrderId");
+
                     b.ToTable("Activities");
                 });
 
@@ -245,6 +251,10 @@ namespace FulfilDesk.Web.Data.Migrations
 
                     b.HasIndex("EmployeeId");
 
+                    b.HasIndex("SourceStatus");
+
+                    b.HasIndex("State");
+
                     b.ToTable("Orders", t =>
                         {
                             t.HasCheckConstraint("CK_Work_Ownership", "(State = 'Unassigned' AND EmployeeId IS NULL AND BatchId IS NULL) OR (State <> 'Unassigned' AND EmployeeId IS NOT NULL AND BatchId IS NOT NULL)");
@@ -260,14 +270,22 @@ namespace FulfilDesk.Web.Data.Migrations
                     b.Property<DateTime>("AtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("DurationMs")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("OrdersChecked")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("Success")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AtUtc");
 
                     b.ToTable("RefreshAttempts");
                 });

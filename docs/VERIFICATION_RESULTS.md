@@ -2,20 +2,21 @@
 
 ## November 28, 2026
 
-The locked restore, local EF tool restore, and Release build passed on .NET SDK 10.0.115 and ASP.NET/.NET runtime 10.0.15. The build had zero warnings and errors. **154 xUnit tests passed** with zero failures or skips. An independent run passed both symlink cases. NuGet reported no known direct or transitive vulnerabilities at check time, and EF reported no pending model changes. [Commands](VERIFICATION.md)
+The locked Release build and all **165 xUnit tests** passed on .NET SDK 10.0.115 and ASP.NET/.NET runtime 10.0.15. The build produced zero warnings and errors. The test run recorded zero failures and skips. NuGet reported no known vulnerable direct or transitive packages in either project. EF reported no pending model changes. [Verification commands](VERIFICATION.md)
 
 | Area | Observed result |
 | --- | --- |
-| Browser workflow | Native Chromium forms completed roster preview, availability, refresh, assignment, picking, and packing. Two acknowledged CSV downloads created two audit rows from one page. Cross-origin and missing-antiforgery POSTs returned 400, and Chromium reported zero JavaScript errors. |
-| Refresh and handoff | Known cancellation or detail 404 followed by a later 500 preserved the previous snapshot and checks but blocked handoff. Concurrent refreshes rejected older observations. Replayed pages failed and overlapping pages deduplicated. |
-| Board and roster | Rendered forms covered a 53-order backlog, destination-date choices, historical ownership, and five pages of a 204-change roster preview. |
-| Storage and credentials | Tests checked source ownership before migration, including an uncheckpointed WAL, and confirmed that delayed 401/403/429 responses left a replacement credential usable. |
-| Demo | A fresh Release publish passed all 50 local HTTP smoke checks. The suite covered the demo's SQLite read-only boundary and zero outbound calls. |
+| Assignment and picking | Rendered forms rejected missing antiforgery tokens, malformed selections, and stale versions. In-flight source reads allowed a concurrent SQLite write. A newer order version, withdrawn availability, or rejected source order prevented every assignment in the batch. Bulk picking preserved earlier check times and required explicit full-quantity confirmation. |
+| Board, history, and roster | SQL-backed filters found orders by item and local state, and triage opened source rechecks and unavailable-owner records. Rendered pagination retained roster, work-record, and activity filters. UTC date filtering and CSV qualification were verified independently. |
+| Diagnostics and migration | Explicit migration upgraded the prior schema and preserved a refresh attempt written before metrics existed. The `check` command distinguished missing, outdated, and current schema. Connection exposed safe refresh counts, timing, and session state. The readiness response issued no session cookie. |
+| Operational Chromium | At desktop and 390 px mobile widths, Chromium exercised real Kestrel forms and isolated SQLite. The flow imported a fictional roster, set dated availability, performed two batch assignments, checked quantities, packed an order, and rechecked a blocker. It sent 20 GETs to a labelled loopback HTTP fixture and logged zero browser errors. Keyboard focus and filter alignment passed. |
+| Print and export | Chromium rendered a three-order shift as three pages with a visible HOLD, and a single-order list as one page. The employee filter returned two orders. HTTP tests verified the acknowledged CSV, recorded owner, qualifying rows, and source exclusion. |
+| Optional preview | A fresh Release publish passed all 54 HTTP smoke checks. The suite also verified SQLite read-only enforcement, zero outbound calls, and rejection of operational POSTs before form parsing. |
 
-Browser checks used Kestrel, isolated SQLite, a fictional directory, and a loopback HTTP fixture. The NexaCart transport sent eight GETs to that fixture. HTTP integration tests used TestServer and a controlled outbound handler. Both source repositories retained their baseline HEAD and working-tree status.
+The Chromium screenshots in the [README](../README.md#operational-workspace) show operational mode using fixture data. The automated HTTP tests used TestServer and a controlled outbound handler. NexaCart and Emplyo retained their original commit IDs and porcelain status output.
 
-Live authenticated NexaCart reads, a genuine Emplyo roster import, a real-order handoff, external HTTPS deployment, and physical print output remain unverified.
+Authenticated NexaCart access, import of a genuine Emplyo roster, a real-order handoff, and physical printer output still require live verification.
 
 ## Earlier results
 
-The original November 13, 2026 operational release passed 111 tests, used real SQLite and fictional HTTP responses, and compared both source repositories before and after. The [original A1–A20 evidence and test commands](https://github.com/mohamed2ze/FulfilDesk/blob/57051eb1a7022fa0eee1084df16410e126e5da1b/docs/VERIFICATION_RESULTS.md#original-operational-implementation--2026-11-13) remain available in Git history. Separate [demo verification](DEMO_VERIFICATION.md) covers the container and portfolio mode.
+The preceding release verified 154 tests. The first operational release verified 111 tests and recorded the [original acceptance evidence](https://github.com/mohamed2ze/FulfilDesk/blob/57051eb1a7022fa0eee1084df16410e126e5da1b/docs/VERIFICATION_RESULTS.md#original-operational-implementation--2026-11-13). The [preview results](DEMO_VERIFICATION.md) track its separate container and hosting checks.

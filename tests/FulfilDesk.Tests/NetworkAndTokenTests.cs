@@ -104,6 +104,35 @@ public sealed class NetworkAndTokenTests
     }
 
     [Fact]
+    public async Task Displayed_rate_limit_cooldown_is_bounded_and_clears_when_elapsed_or_disconnected()
+    {
+        var clock = new TestClock();
+        var session = new LocalSession(clock);
+        session.Connect(Forms.FixtureToken);
+        var transport = new FictionalNexaCartHttp
+        {
+            Override = (_, _) =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromMinutes(10));
+                return Task.FromResult(response);
+            }
+        };
+        using var http = new HttpClient(transport);
+        var adapter = new NexaCartClient(http, new(new Uri("http://127.0.0.1:8080"), new Uri("http://127.0.0.1:5090"), "unused"), clock);
+        await Assert.ThrowsAsync<SourceFailure>(() => adapter.Detail(FictionalNexaCartHttp.OrderId, session, default));
+        Assert.Equal(clock.Now.AddSeconds(120), session.RetryAfter);
+
+        clock.Now = clock.Now.AddSeconds(120);
+        Assert.Null(session.RetryAfter);
+        Assert.True(session.Connected);
+        await Assert.ThrowsAsync<SourceFailure>(() => adapter.Detail(FictionalNexaCartHttp.OrderId, session, default));
+        Assert.NotNull(session.RetryAfter);
+        session.Disconnect();
+        Assert.Null(session.RetryAfter);
+    }
+
+    [Fact]
     public void Tokens_expire_disconnect_and_are_not_carried_by_new_process_memory_or_other_sessions()
     {
         var clock = new TestClock(); var a = new LocalSession(clock); var b = new LocalSession(clock);

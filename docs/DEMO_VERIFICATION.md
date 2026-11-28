@@ -4,7 +4,7 @@
 
 | Date | Evidence |
 | --- | --- |
-| November 28, 2026 | Release build passed with zero warnings or errors, all 154 tests passed, and a fresh local publish passed 50/50 HTTP smoke checks. The README images were captured in Chromium from the loopback demo with fictional staff and orders. |
+| November 28, 2026 | A fresh local Release publish passed 54/54 HTTP smoke checks. The checks include shift print and rejection of batch assignment, bulk picking, and source recheck POSTs. The full app suite passed all 165 tests. |
 | November 13, 2026 | All 137 tests passed. Tests verified an isolated fictional snapshot per startup, SQLite read-only enforcement, zero outbound requests, 405 responses on operational methods, and browsing without visitor sessions. |
 | November 13, 2026 | Published output contained 47 files without operational storage or secrets. The publish and non-root Docker preview each passed 50/50 local smoke checks. Docker ran at 0.1 CPU and 512 MiB, and local Render-style ingress accepted the configured Host and rejected a forged Host. |
 

@@ -82,7 +82,7 @@ public sealed class DemoTests
         using var browser = f.Browser();
         var before = SHA256.HashData(await Hash(f));
         var paths = new[] { "/", "/Roster", "/Connection", "/History", "/History?Date=2026-11-12",
-            "/Print/" + PortfolioDemo.OrderId(4), "/Print/" + PortfolioDemo.OrderId(5) }
+            "/Print/" + PortfolioDemo.OrderId(4), "/Print/" + PortfolioDemo.OrderId(5), "/Print/Shift" }
             .Concat(Enumerable.Range(1, 12).Select(i => "/Order/" + PortfolioDemo.OrderId(i)));
         foreach (var path in paths)
         {
@@ -121,12 +121,14 @@ public sealed class DemoTests
         var before = SHA256.HashData(await Hash(f));
         var paths = new[]
         {
-            "/?handler=Open", "/?handler=Availability", "/?handler=Refresh", "/?handler=Assign",
+            "/?handler=Open", "/?handler=Availability", "/?handler=Refresh", "/?handler=Assign", "/?handler=BatchAssign",
             "/Connection?handler=Connect", "/Connection?handler=Disconnect",
             "/Roster?handler=Preview", "/Roster?handler=Confirm", "/Roster?handler=Cancel",
             "/History?handler=Export", "/History?handler=Sample",
             "/Order/" + PortfolioDemo.OrderId(4) + "?handler=Start",
             "/Order/" + PortfolioDemo.OrderId(4) + "?handler=Check",
+            "/Order/" + PortfolioDemo.OrderId(4) + "?handler=CheckAll",
+            "/Order/" + PortfolioDemo.OrderId(4) + "?handler=Recheck",
             "/Order/" + PortfolioDemo.OrderId(4) + "?handler=Pack",
             "/Order/" + PortfolioDemo.OrderId(4) + "?handler=Assign"
         };

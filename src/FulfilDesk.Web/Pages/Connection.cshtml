@@ -2,14 +2,55 @@
 @model ConnectionModel
 @{ ViewData["Title"] = Desk.IsDemo ? "Integration design" : "Connection"; }
 @if (Desk.IsDemo) {
-<div class="page-heading"><div><p class="eyebrow">ENGINEERING / INTEGRATION DESIGN</p><h1>Integration design</h1><p class="subtitle">How operational mode reads orders and imports staff.</p></div><span class="pill">No source connections</span></div>
+<div class="page-heading"><div><h1>Integration design</h1><p class="subtitle">How operational mode reads orders and imports staff.</p></div><span class="pill">No source connections</span></div>
 <div class="two-column"><section class="panel"><h2>Operational integration contracts</h2><dl><dt>NexaCart</dt><dd>A narrow GET-only admin order adapter, loopback destination checks, bounded pagination and fresh detail validation before workflow changes. No source writebacks.</dd><dt>Emplyo</dt><dd>Manual full-directory CSV import with strict parsing, session-bound preview and atomic confirmation. No employee login or live availability API.</dd><dt>Local workflow</dt><dd>Manual dated availability, lifetime assignment uniqueness, concurrency checks, validated picking, local packing and a safe historical handoff.</dd></dl></section>
 <aside class="panel soft"><h2>How this public demo is isolated</h2><p>ASP.NET Core 10 Razor Pages + EF Core + SQLite. A fresh, fictional database is created at startup and opened read-only for browsing. The operational database path is never used.</p><p>All non-GET/HEAD requests are rejected before form processing. Token entry, CSV uploads, refresh and mutations are disabled in services as well as the interface. No source system is contacted.</p><p class="notice warning">Sample timestamps are authored, not live verification. The sample work date is @PortfolioDemo.WorkDate.ToString("yyyy-MM-dd"). Data regenerates on restart; hosting storage is ephemeral.</p></aside></div>
 } else {
-<div class="page-heading"><div><p class="eyebrow">SETUP / NEXACART</p><h1>NexaCart connection</h1><p class="subtitle">Read orders from a local NexaCart instance.</p></div><span class="pill">@(Model.Connected ? "Token held — not proof of connectivity" : "Disconnected")</span></div>
+var diagnostics = Model.Diagnostics!;
+<div class="page-heading">
+    <div><h1>NexaCart connection</h1><p class="subtitle">Manage the local session and inspect refresh health.</p></div>
+    <span class="pill @(Model.Connected ? "" : "source-status")">@(Model.Connected ? "Token held locally" : "Disconnected")</span>
+</div>
 <partial name="_Validation" model="ViewData.ModelState" />
-<div class="two-column"><section class="panel"><h2>Local source</h2><dl><dt>NexaCart base URL</dt><dd><code>@Model.SourceUrl</code></dd><dt>Last successful complete refresh</dt><dd>@(Model.LastRefresh?.ToString("u") ?? "Never — live connectivity unverified")</dd><dt>Access boundary</dt><dd>ADMIN order list/detail GET only. No login, refresh-token, logout or write requests.</dd></dl>
-<form method="post" asp-page-handler="Connect"><label for="access-token">ADMIN access token</label><input id="access-token" name="accessToken" type="password" autocomplete="off" spellcheck="false" maxlength="8192" required /><p class="caption">Obtain it in NexaCart’s own supported client. Enter it here, never in AI chat. It is held only in this browser session’s server memory, for at most 30 minutes (or an earlier expiry hint).</p><button>Hold token locally</button></form>
-@if (Model.Connected) { <p class="muted">Local retention ends by @Model.Until?.ToString("u"). Source authorization is checked on GET.</p><form method="post" asp-page-handler="Disconnect"><button class="secondary">Disconnect &amp; clear cached token</button></form> }
-</section><aside class="panel soft"><p class="eyebrow">WHAT TO EXPECT</p><h2>Connect and refresh</h2><ol class="steps"><li>Ensure your existing NexaCart service is running. FulfilDesk does not start it.</li><li>Obtain an ADMIN token locally and enter it in this form.</li><li>Go to the daily board and refresh. A successful GET snapshot is the connection evidence.</li></ol><p>Expiry, 401 or 403 clears the cached token. Disconnect never revokes it upstream. Restart clears all sessions/tokens, not your SQLite work.</p><p class="notice warning">Local single-supervisor use only. Loopback is not authentication against other users or processes on your workstation.</p></aside></div>
+<div class="two-column">
+    <section class="panel">
+        <h2>Source access</h2>
+        <dl class="diagnostic-list">
+            <dt>Bound NexaCart URL</dt><dd><code>@diagnostics.SourceUrl</code></dd>
+            <dt>Session token</dt><dd>@(Model.Until is { } until ? $"Held until {until:u} at latest" : "Disconnected")</dd>
+            @if (Model.RetryAfter is { } retryAfter) { <dt>Rate limit cooldown</dt><dd>Retry after @retryAfter.ToString("u").</dd> }
+        </dl>
+        <form method="post" asp-page-handler="Connect">
+            <label for="access-token">ADMIN access token</label>
+            <input id="access-token" name="accessToken" type="password" autocomplete="off" spellcheck="false" maxlength="8192" required />
+            <p class="caption">Obtain the token in NexaCart’s supported client. FulfilDesk keeps it in this session’s server memory for up to 30 minutes.</p>
+            <button>@(Model.Connected ? "Replace local token" : "Hold token locally")</button>
+        </form>
+        @if (Model.Connected) { <form method="post" asp-page-handler="Disconnect"><button class="secondary">Disconnect &amp; clear cached token</button></form> }
+    </section>
+    <aside class="panel">
+        <h2>Workspace readiness</h2>
+        <dl class="diagnostic-list">
+            <dt>SQLite schema</dt><dd>Current · @diagnostics.AppliedMigrations.Length migrations applied</dd>
+            <dt>Last complete refresh</dt><dd>@(diagnostics.LastRefreshUtc?.ToString("u") ?? "Never")</dd>
+            <dt>Saved orders</dt><dd>@diagnostics.TrackedOrders tracked · @diagnostics.UnassignedOrders unassigned · @diagnostics.BlockedOrders source blocked</dd>
+            <dt>Roster and batches</dt><dd>@diagnostics.ActiveEmployees Active of @diagnostics.CurrentEmployees current · @diagnostics.BatchesCount work dates</dd>
+        </dl>
+        <p>After entering a token, run a refresh from the daily board to verify source access. Renew expired or rejected tokens locally. For connectivity errors, check that the existing NexaCart service is listening at the bound URL.</p>
+        <a class="button secondary" asp-page="/Index">Open daily board</a>
+    </aside>
+</div>
+<section class="panel">
+    <div class="section-heading"><div><h2>Recent refresh attempts</h2><p class="muted">Counts reflect completed detail reads. Duration covers source reads and staging.</p></div></div>
+    @if (diagnostics.RecentAttempts.Length == 0) { <p class="empty">No refresh has been attempted.</p> }
+    else {
+        <div class="table-wrap"><table class="dense-table">
+            <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Result</th><th scope="col">Orders checked</th><th scope="col">Duration</th><th scope="col">Detail</th></tr></thead>
+            <tbody>@foreach (var attempt in diagnostics.RecentAttempts) {
+                <tr><td>@attempt.AtUtc.ToString("u")</td><td><span class="pill @(attempt.Success ? "" : "blocked")">@(attempt.Success ? "Complete" : "Failed")</span></td>
+                <td>@(attempt.OrdersChecked?.ToString() ?? "—")</td><td>@(attempt.DurationMs is { } milliseconds ? $"{milliseconds:N0} ms" : "—")</td><td>@attempt.Message</td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>
 }

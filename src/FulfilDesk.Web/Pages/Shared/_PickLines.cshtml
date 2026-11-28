@@ -1,0 +1,7 @@
+@model LineView[]
+<table class="print-lines">
+    <thead><tr><th scope="col">Full-quantity check</th><th scope="col">SKU</th><th scope="col">Product</th><th scope="col">Required quantity</th></tr></thead>
+    <tbody>@foreach (var line in Model) {
+        <tr><td>@(line.Checked ? "[✓] Checked locally" : "[  ]")</td><td>@line.Sku</td><td>@line.Name</td><td class="quantity">@line.Quantity</td></tr>
+    }</tbody>
+</table>

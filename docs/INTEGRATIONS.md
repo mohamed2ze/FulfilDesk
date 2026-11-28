@@ -1,6 +1,6 @@
 # Integration contracts
 
-These contracts were rechecked against NexaCart and Emplyo source on November 13, 2026. Live authenticated verification is pending. [Verification results](VERIFICATION_RESULTS.md)
+These contracts were rechecked against NexaCart and Emplyo source on November 28, 2026. Live authenticated verification is pending. [Verification results](VERIFICATION_RESULTS.md)
 
 ## Emplyo directory
 
@@ -16,7 +16,7 @@ EmployeeNumber,Name,WorkEmail,Department,Position,Manager,Type,Status,HireDate,L
 - The import stores employee number, name, department, position, status, current membership, and import time. Other fields and the raw upload are discarded. The preview is session-bound, expires after ten minutes, and commits atomically against its original database revision.
 - Missing or ineligible employees keep historical records. Their current and future availability is cleared, and new or reactivated staff start unavailable. Emplyo attendance aggregates and leave balances do not provide dated fulfillment availability.
 
-Upstream paths include `Emplyo/src/Emplyo.Web/Controllers/ReportsController.cs`, `Emplyo/src/Emplyo.Web/Services/Csv.cs`, and `Emplyo/src/Emplyo.Application/Employees/EmployeeService.cs`. [FulfilDesk roster service](../src/FulfilDesk.Web/Services/RosterService.cs)
+The report queries the full matching directory in one operation. Department, position, and manager can be empty. See `Emplyo/src/Emplyo.Web/Controllers/ReportsController.cs`, `Emplyo/src/Emplyo.Web/Services/Csv.cs`, and `Emplyo/src/Emplyo.Application/Reporting/ReportService.cs`. [FulfilDesk roster service](../src/FulfilDesk.Web/Services/RosterService.cs)
 
 ## NexaCart order reads
 
@@ -28,11 +28,11 @@ GET /api/v1/admin/orders?status=PROCESSING&page=0&size=100
 GET /api/v1/admin/orders/{orderId}
 ```
 
-Lists are zero-based and contain `content`, `page`, `size`, `totalElements`, `totalPages`, `first`, and `last`. Refresh traverses both eligible statuses and rechecks tracked nonterminal orders, including work already packed locally. A shipped order can be checked again through delivery. It deduplicates order UUIDs across statuses and pages, validates pagination, and rejects repeated ID sets within one status. Offset pagination can miss orders that move during a refresh.
+Lists are zero-based and contain `content`, `page`, `size`, `totalElements`, `totalPages`, `first`, and `last`. Refresh traverses both eligible statuses and rechecks tracked nonterminal orders, including work already packed locally. A shipped order can be checked again through delivery. It deduplicates order UUIDs across statuses and pages, validates pagination, and rejects repeated ID sets within one status. NexaCart sorts by descending creation time without a secondary order-ID sort. Offset pagination can miss orders when data changes during a refresh or timestamps tie.
 
 Order details provide a matching UUID, status, UTC-normalized creation and update timestamps, and a nonempty `items` array. Each line uses `sku`, `productName`, and a positive 32-bit `quantity`. `productId` can be null and line order can change. Match lines by order UUID and exact SKU. SKU, name, or quantity drift blocks work and handoff while preserving existing checks. Workload totals use checked 64-bit sums. Customer details, financial fields, and raw response bodies are discarded.
 
-`CONFIRMED` and `PROCESSING` permit local work. `PENDING`, `CANCELLED`, `SHIPPED`, and `DELIVERED` block it. Unknown status fails validation. NexaCart can confirm unpaid orders. Each order-work mutation rechecks details before committing local progress.
+`CONFIRMED` and `PROCESSING` permit local work. `PENDING`, `CANCELLED`, `SHIPPED`, and `DELIVERED` block it. Unknown status fails validation. NexaCart can confirm unpaid orders. Each order-work mutation rechecks details before committing local progress. Batch assignment reads the detail of each selected order, up to 50 selections within a 120-second source-read window. Rechecking one order from triage updates its source observation without altering local progress.
 
 | Limit | Value |
 | --- | --- |
@@ -52,4 +52,4 @@ The CSV contains one row per qualifying packed order for the chosen work date. I
 WorkDate,OrderId,EmployeeNumber,EmployeeName,LocalStatus,SourceStatus,SourceCheckedAtUtc,LineCount,UnitCount,PackedAtUtc,ExportedAtUtc
 ```
 
-Unavailable, conflicting, or ineligible source orders are excluded. The export is a packing snapshot and requires acknowledging staleness. Print lists include the order reference, owner, date, source-check time, and item quantities. Customer contacts, addresses, payments, and credentials stay out of both outputs. [Export service](../src/FulfilDesk.Web/Services/ExportService.cs)
+Unavailable, conflicting, or ineligible source orders are excluded. The export is a packing snapshot and requires acknowledging staleness. Single-order and shift pick lists include the order reference, recorded owner, date, source-check time, and item quantities. Shift lists cover Assigned and Picking records for the chosen date, optionally limited to one employee. Source and owner blockers appear as explicit holds. Customer contacts, addresses, payments, and credentials stay out of both outputs. [Export service](../src/FulfilDesk.Web/Services/ExportService.cs)

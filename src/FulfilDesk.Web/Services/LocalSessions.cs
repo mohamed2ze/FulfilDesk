@@ -25,6 +25,7 @@ public sealed class LocalSession(TimeProvider clock, bool readOnly = false)
     }
     public bool Connected { get { lock (sync) { Expire(); return token != null; } } }
     public DateTimeOffset? TokenUntil { get { lock (sync) { Expire(); return token == null ? null : tokenUntil; } } }
+    public DateTimeOffset? RetryAfter { get { lock (sync) { Expire(); return token != null && retryAfter > clock.GetUtcNow() ? retryAfter : null; } } }
 
     public void Connect(string value)
     {

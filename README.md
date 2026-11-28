@@ -1,33 +1,54 @@
 # FulfilDesk
 
-FulfilDesk is a local fulfillment dashboard for a single supervisor. It brings a NexaCart order backlog and an Emplyo roster export into one place to plan staff availability, assign orders, track picking and packing, and prepare a dispatch handoff.
+FulfilDesk is an operational fulfillment workbench for one warehouse supervisor on a trusted workstation. It turns a NexaCart order backlog and an Emplyo employee directory into dated assignments, pick lists, local packing records, and a dispatch handoff.
 
-## Dashboard
+- **Plan a shift.** Import and review the full roster, declare availability, and assign eligible orders individually or in batches.
+- **Run the floor.** Search by order ID, SKU, or product. Filter by source status, local progress, owner, or blockers. Resolve issues from the board and print pick lists by date or employee.
+- **Record the handoff.** Confirm full quantities, complete local packing, and export qualifying orders. Review recorded ownership and past activity in searchable history.
 
-The screenshots show the read-only portfolio demo with fictional staff and orders.
+NexaCart remains the system of record for order status, payment, inventory, and shipping. FulfilDesk only reads order data over loopback with a locally entered ADMIN token. Work and history persist in private SQLite. The app runs on .NET 10 Razor Pages, EF Core 10, and plain CSS and JavaScript.
 
-![Daily board with order totals, team availability, and individual workloads](docs/images/daily-board.png)
+## Set up the workstation
 
-![Assigned work with picking progress, local packing states, and blocked orders](docs/images/assigned-work.png)
-
-## Run the demo
-
-Run the following from the repository root with the pinned [.NET 10 SDK](global.json).
+From the repository root on GNU/Linux, use the SDK pinned in [global.json](global.json).
 
 ```bash
 dotnet restore FulfilDesk.slnx --locked-mode
-FulfilDesk__Mode=PortfolioDemo ASPNETCORE_URLS=http://127.0.0.1:5091 \
-  dotnet run --project src/FulfilDesk.Web --no-restore --no-launch-profile
+dotnet build FulfilDesk.slnx -c Release --no-restore
+
+cp --update=none .env.example .env
+set -a
+source ./.env
+set +a
+
+dotnet run --project src/FulfilDesk.Web -c Release --no-build --no-launch-profile -- migrate
+dotnet run --project src/FulfilDesk.Web -c Release --no-build --no-launch-profile -- check
+dotnet run --project src/FulfilDesk.Web -c Release --no-build --no-launch-profile
 ```
 
-Open [127.0.0.1:5091](http://127.0.0.1:5091). A fresh demo includes the daily board, printable pick lists, history, and a sample CSV. Use a clean shell without operational settings. [Demo and hosting guide](docs/PORTFOLIO_DEMO.md)
+Open [127.0.0.1:5090](http://127.0.0.1:5090) or the exact loopback URL in your configuration. The template uses NexaCart at `http://127.0.0.1:8080` and private storage in `src/FulfilDesk.Web/App_Data/`. Set the source URL before the first migration. Use the same configuration for upgrades and backups. [Operational setup and recovery](docs/PRODUCT.md)
 
-## Operational use
+1. In Emplyo, export **Reports → Employee directory** with both filters empty. Upload the CSV in **Team roster**, review the changes, and confirm the full directory.
+2. Set availability for the work date. On **Connection**, enter the ADMIN token obtained in NexaCart’s supported client. Return to **Daily board** and refresh to load the backlog.
+3. Assign orders, confirm full-quantity picking, and complete local packing. Review **Handoff & history** before downloading the work date’s CSV.
 
-Run FulfilDesk on a trusted workstation. Import the full Emplyo employee directory, declare availability for a work date, and connect to NexaCart through the local token form. NexaCart requests are GET-only. Assignments, packing progress, and history are stored locally in SQLite. The handoff CSV represents a snapshot of local packing records. [Setup and workflow](docs/PRODUCT.md)
+## Operational workspace
 
-## Reference
+The screenshots use operational mode with isolated SQLite, a fictional roster, and a labelled loopback HTTP fixture.
 
-- [Integration contracts](docs/INTEGRATIONS.md) for roster files, source reads, and handoff exports
-- [Architecture](docs/ARCHITECTURE.md) for storage, concurrency, and security
-- [Verification](docs/VERIFICATION.md) for test commands and acceptance checks. The [latest results](docs/VERIFICATION_RESULTS.md) cover 154 passing tests using isolated SQLite and fictional source responses. The authenticated workflow with real source data remains unverified.
+![Operational daily board with blocked order triage, assignment and work queues, and team availability](docs/images/operational-board.png)
+
+[View an in-progress pick list with quantity confirmation and ownership controls](docs/images/operational-picking.png)
+
+## Engineering and verification
+
+The suite exercises real SQLite, source ownership at migration, transactional workflow, GET-only networking, safe imports and exports, and actual forms with antiforgery. See the latest full-suite counts, browser and print evidence, and remaining live prerequisites. [Verification results](docs/VERIFICATION_RESULTS.md)
+
+- [Product guide](docs/PRODUCT.md) for setup, daily workflow, diagnostics, and backup
+- [Integration contracts](docs/INTEGRATIONS.md) for order reads, directory import, print, and CSV handoff
+- [Architecture](docs/ARCHITECTURE.md) for persistence, concurrency, and local security
+- [Verification commands and acceptance checks](docs/VERIFICATION.md)
+
+## Optional read-only preview
+
+`PortfolioDemo` uses a separate fictional database for browsing without source accounts. Follow the preview guide to run it separately. [Portfolio preview](docs/PORTFOLIO_DEMO.md)

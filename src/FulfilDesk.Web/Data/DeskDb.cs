@@ -43,8 +43,14 @@ public sealed class DeskDb(DbContextOptions<DeskDb> options, DeskSettings? setti
         m.Entity<Batch>().HasIndex(x => x.WorkDate).IsUnique();
         m.Entity<OrderWork>().Property(x => x.Version).IsConcurrencyToken();
         m.Entity<OrderWork>().Property(x => x.State).HasConversion<string>();
+        m.Entity<OrderWork>().HasIndex(x => x.State);
+        m.Entity<OrderWork>().HasIndex(x => x.SourceStatus);
         m.Entity<OrderWork>().HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         m.Entity<OrderWork>().HasOne(x => x.Batch).WithMany().HasForeignKey(x => x.BatchId).OnDelete(DeleteBehavior.Restrict);
+        m.Entity<Activity>().HasIndex(x => x.AtUtc);
+        m.Entity<Activity>().HasIndex(x => x.OrderId);
+        m.Entity<Activity>().HasIndex(x => x.Action);
+        m.Entity<RefreshAttempt>().HasIndex(x => x.AtUtc);
         m.Entity<OrderLine>().HasIndex(x => new { x.OrderId, x.Sku }).IsUnique();
         m.Entity<OrderLine>().HasOne(x => x.Order).WithMany(x => x.Lines).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
         m.Entity<OrderLine>().ToTable(t => t.HasCheckConstraint("CK_Line_Quantity", "Quantity > 0"));

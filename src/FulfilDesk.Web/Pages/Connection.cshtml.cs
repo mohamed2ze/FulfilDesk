@@ -1,17 +1,20 @@
 using FulfilDesk.Web.Data;
 using FulfilDesk.Web.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace FulfilDesk.Web.Pages;
 
-public sealed class ConnectionModel(DeskSettings settings, CurrentSession session, DeskDb db) : DeskPage
+public sealed class ConnectionModel(DeskSettings settings, CurrentSession session, DeskQueries queries) : DeskPage
 {
-    public string SourceUrl => settings.Source.AbsoluteUri;
     public bool Connected => session.Value.Connected;
     public DateTimeOffset? Until => session.Value.TokenUntil;
-    public DateTime? LastRefresh { get; private set; }
-    public async Task OnGetAsync(CancellationToken ct) => LastRefresh = await db.Metadata.Select(x => x.LastRefreshUtc).SingleAsync(ct);
+    public DateTimeOffset? RetryAfter => session.Value.RetryAfter;
+    public DiagnosticsView? Diagnostics { get; private set; }
+
+    public async Task OnGetAsync(CancellationToken ct)
+    {
+        if (!settings.IsDemo) Diagnostics = await queries.Diagnostics(ct);
+    }
     public async Task<IActionResult> OnPostConnectAsync(string? accessToken, CancellationToken ct)
     {
         ModelState.Remove("accessToken"); // Never reflect attempted token values into rendered forms.

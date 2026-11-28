@@ -22,8 +22,10 @@ dotnet ef migrations has-pending-model-changes --project src/FulfilDesk.Web --co
 | --- | --- |
 | Roster and availability | Accept contract-shaped CSV and reject malformed or ambiguous rows without replacing the roster. Confirm only the session's unexpired preview. Require current Active status and manual availability. Preserve historical assignments. |
 | Refresh | Validate pagination, deduplicate UUIDs, and recheck tracked details. Preserve the last complete snapshot on failure, record observed blockers, and reject forward work on unavailable or incompatible details. |
-| Work and persistence | Enforce one lifetime record, valid picking and packing transitions, reassignment with reason, and stale-form rejection. Keep state and activity consistent under concurrent writes and after restart. |
-| Handoff and print | Export qualified rows for the selected date, preserve recorded owner, and protect CSV cells. Show timestamps and exclusions. Inspect actual print layout separately. |
+| Work and persistence | Enforce one lifetime record, valid picking and packing transitions, reasoned reassignment, and stale-form rejection. Verify atomic batch assignment and test that availability can change during source reads and is revalidated before assignment. Verify bulk confirmation requires full quantities and preserves earlier checks. Keep state and activity consistent under concurrent writes and after restart. |
+| Filters and triage | Verify literal search, selection/date/filter retention across pagination, actionable blockers, and independent work-record and activity filters. |
+| Diagnostics | Exercise `check` on absent, previous, and current schemas. Verify that an upgrade preserves historical rows and that Connection and health responses omit credentials. |
+| Handoff and print | Export qualified rows for the selected date, preserve recorded owner, and protect CSV cells. Show timestamps and exclusions. Print shift lists for the full work date and one employee. Verify hold markers, exclusion of Packed work, and page breaks in Chromium print output. |
 | Security and workflow | Verify loopback-only GETs, expiring memory-only tokens, Host/origin rules, antiforgery, and private storage. Exercise rendered forms from roster upload to handoff using real SQLite and labelled fictional HTTP responses. |
 | Demo | Verify fresh fictional storage, HTTP and SQLite read-only enforcement, absence of source calls or visitor sessions, portable publishing, and clean packaging. Run the [demo smoke check](PORTFOLIO_DEMO.md#local-verification-and-preview). |
 

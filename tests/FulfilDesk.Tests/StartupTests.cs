@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using FulfilDesk.Web.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace FulfilDesk.Tests;
@@ -19,6 +21,7 @@ public sealed class StartupTests
     [InlineData("demo-operational-config", "Demo mode rejects operational configuration")]
     [InlineData("demo-content-root", "Demo content root must be")]
     [InlineData("demo-migrate", "Demo maintenance is disabled")]
+    [InlineData("demo-check", "Demo maintenance is disabled")]
     public async Task Normal_startup_fails_closed_without_migrating_or_listening(string kind, string expected)
     {
         await using var factory = new DeskFactory();
@@ -43,7 +46,7 @@ public sealed class StartupTests
                 start.Environment.Remove("FulfilDesk__DataDirectory");
                 start.Environment.Remove("FulfilDesk__NexaCartBaseUrl");
             }
-            if (kind == "demo-migrate") start.ArgumentList.Add("migrate");
+            if (kind is "demo-migrate" or "demo-check") start.ArgumentList.Add(kind["demo-".Length..]);
         }
         var ownedDatabase = Path.Combine(factory.DataPath, "fulfildesk.db");
         var before = await File.ReadAllBytesAsync(ownedDatabase);
@@ -126,6 +129,45 @@ public sealed class StartupTests
         Assert.Contains("different NexaCart URL", output);
         Assert.Equal(main, await File.ReadAllBytesAsync(database));
         Assert.Equal(wal, await File.ReadAllBytesAsync(database + "-wal"));
+    }
+
+    [Fact]
+    public async Task Diagnostic_check_requires_current_schema_and_migration_preserves_legacy_attempts()
+    {
+        using var data = new DeskTestDirectory();
+        const string source = "http://127.0.0.1:8080/";
+        var database = Path.Combine(data.PathOnDisk, "fulfildesk.db");
+        var check = AppProcess(data.RelativePath, source);
+        check.ArgumentList.Add("check");
+        var (absent, absentOutput) = await Run(check);
+        Assert.NotEqual(0, absent);
+        Assert.Contains("database absent", absentOutput);
+        Assert.False(File.Exists(database));
+
+        await using var db = new DeskDb(new DbContextOptionsBuilder<DeskDb>().UseSqlite($"Data Source={database};Pooling=False").Options);
+        await db.GetService<IMigrator>().MigrateAsync("20261113142013_InitialDesk");
+        db.Metadata.Add(new() { SourceUrl = source });
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO RefreshAttempts (AtUtc, Success, Message) VALUES ('2026-11-13 12:00:00', 1, 'Historical attempt')");
+        var (old, oldOutput) = await Run(check);
+        Assert.NotEqual(0, old);
+        Assert.Contains("schema outdated", oldOutput);
+        Assert.Single(await db.Database.GetPendingMigrationsAsync());
+
+        var migrate = AppProcess(data.RelativePath, source);
+        migrate.ArgumentList.Add("migrate");
+        var (migrated, migrateOutput) = await Run(migrate);
+        Assert.True(migrated == 0, migrateOutput);
+        var legacy = await db.RefreshAttempts.AsNoTracking().SingleAsync();
+        Assert.Equal("Historical attempt", legacy.Message);
+        Assert.Null(legacy.OrdersChecked);
+        Assert.Null(legacy.DurationMs);
+        var (ready, readyOutput) = await Run(check);
+        Assert.True(ready == 0, readyOutput);
+        Assert.Contains("FulfilDesk operational check: OK", readyOutput);
+        Assert.Contains(source, readyOutput);
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
     private static ProcessStartInfo AppProcess(string relativeData, string source)

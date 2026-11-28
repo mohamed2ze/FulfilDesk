@@ -1,20 +1,50 @@
 using FulfilDesk.Web.Data;
 using FulfilDesk.Web.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace FulfilDesk.Web.Pages;
 
-public sealed class HistoryModel(DeskQueries queries, DeskDb db, ExportService exports, TimeProvider clock, DeskSettings settings) : DeskPage
+public sealed class HistoryModel(DeskQueries queries, ExportService exports, TimeProvider clock, DeskSettings settings) : DeskPage
 {
     [BindProperty(SupportsGet = true)] public DateOnly? Date { get; set; }
+    [BindProperty(SupportsGet = true)] public string? OrderSearch { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Eligibility { get; set; }
+    [BindProperty(SupportsGet = true)] public int OrderPage { get; set; } = 1;
+    [BindProperty(SupportsGet = true)] public string? EventSearch { get; set; }
+    [BindProperty(SupportsGet = true)] public string? EventAction { get; set; }
+    [BindProperty(SupportsGet = true)] public DateOnly? EventFrom { get; set; }
+    [BindProperty(SupportsGet = true)] public DateOnly? EventTo { get; set; }
     [BindProperty(SupportsGet = true)] public int EventPage { get; set; } = 1;
     public DateOnly WorkDate => Date ?? settings.DefaultDate(clock);
-    public HandoffOrder[] Orders { get; private set; } = [];
-    public Domain.Activity[] Events { get; private set; } = [];
-    public int Qualifying => Orders.Count(x => x.Included);
-    public bool MoreEvents { get; private set; }
-    public async Task OnGetAsync(CancellationToken ct) => await Load(ct);
+    public string DateValue => FormDate(WorkDate);
+    public HistoryFilter Filter => new(OrderSearch, Eligibility, OrderPage, EventSearch, EventAction, EventFrom, EventTo, EventPage);
+    public HistoryView Records { get; private set; } = null!;
+
+    public Dictionary<string, string> Routes(int orderPage, int eventPage, bool includeOrders = true, bool includeEvents = true)
+    {
+        var routes = new Dictionary<string, string> { ["Date"] = DateValue };
+        if (includeOrders)
+        {
+            if (!string.IsNullOrWhiteSpace(OrderSearch)) routes["OrderSearch"] = OrderSearch;
+            if (!string.IsNullOrWhiteSpace(Eligibility)) routes["Eligibility"] = Eligibility;
+            if (orderPage > 1) routes["OrderPage"] = orderPage.ToString();
+        }
+        if (includeEvents)
+        {
+            if (!string.IsNullOrWhiteSpace(EventSearch)) routes["EventSearch"] = EventSearch;
+            if (!string.IsNullOrWhiteSpace(EventAction)) routes["EventAction"] = EventAction;
+            if (EventFrom is { } from) routes["EventFrom"] = FormDate(from);
+            if (EventTo is { } to) routes["EventTo"] = FormDate(to);
+            if (eventPage > 1) routes["EventPage"] = eventPage.ToString();
+        }
+        return routes;
+    }
+
+    public async Task OnGetAsync(CancellationToken ct)
+    {
+        if (EventFrom > EventTo) ModelState.AddModelError("", "The activity end date must be on or after its start date.");
+        await Load(ct);
+    }
     public async Task<IActionResult> OnGetSampleAsync(CancellationToken ct)
     {
         if (!settings.IsDemo) return NotFound();
@@ -28,14 +58,9 @@ public sealed class HistoryModel(DeskQueries queries, DeskDb db, ExportService e
             try { return File(await exports.Export(WorkDate, acknowledge, ct), "text/csv; charset=utf-8", $"fulfildesk-handoff-{WorkDate:yyyyMMdd}-{clock.GetUtcNow():yyyyMMddHHmmss}.csv"); }
             catch (Exception ex) when (SafeError(ex)) { }
         }
-        await Load(ct); return Page();
+        await Load(ct);
+        return Page();
     }
-    private async Task Load(CancellationToken ct)
-    {
-        Orders = await queries.Handoff(WorkDate, ct);
-        EventPage = Math.Clamp(EventPage, 1, 100000);
-        // Activity is an independent UTC audit timeline; work-date records are filtered above.
-        var list = await db.Activities.AsNoTracking().OrderByDescending(x => x.Id).Skip((EventPage - 1) * 50).Take(51).ToArrayAsync(ct);
-        MoreEvents = list.Length > 50; Events = list.Take(50).ToArray();
-    }
+
+    private async Task Load(CancellationToken ct) => Records = await queries.History(WorkDate, Filter, ct);
 }

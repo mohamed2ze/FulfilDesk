@@ -1,0 +1,47 @@
+@page "/Print/Shift"
+@model ShiftPrintModel
+@{ ViewData["Title"] = "Shift pick lists"; }
+<div class="page-heading no-print">
+    <div><p><a asp-page="/Index" asp-route-Date="@Model.DateValue">← Back to board</a></p><h1>Shift pick lists</h1>
+    <p class="subtitle">Assigned and in-progress orders for one work date.</p></div>
+    @if (Model.Shift.Orders.Length > 0) { <button type="button" data-print>Print shift pick lists</button> }
+</div>
+<section class="panel no-print" aria-label="Pick list filters">
+    <form method="get" class="inline">
+        <label for="shift-date">Work date</label><input id="shift-date" type="date" name="Date" value="@Model.DateValue" required />
+        <label asp-for="EmployeeId">Employee</label><select asp-for="EmployeeId">
+            <option value="">All assigned employees</option>
+            @foreach (var owner in Model.Owners) { <option value="@owner.Id">@owner.Name (@owner.Number)</option> }
+        </select>
+        <button class="secondary">Show pick lists</button>
+        @if (Model.EmployeeId != null) { <a asp-page="/ShiftPrint" asp-route-Date="@Model.DateValue">Clear employee</a> }
+    </form>
+</section>
+@if (Model.Shift.Orders.Length == 0) {
+    <p class="empty">No Assigned or Picking orders match this work date and employee.</p>
+} else {
+    <div class="panel no-print">
+        <strong>@Model.Shift.Orders.Length orders · @Model.Shift.TotalLines lines · @Model.Shift.TotalUnits units</strong>
+        <span class="muted">· @Model.Shift.Orders.Count(x => x.HoldReason != null) on hold</span>
+        <p class="caption">Printed quantities are a saved snapshot. Record checks in FulfilDesk after verifying the full quantity.</p>
+    </div>
+    <div class="shift-lists">
+        @foreach (var item in Model.Shift.Orders) {
+            var order = item.Order;
+            <article class="panel print-list shift-order">
+                <header class="print-order-header">
+                    <p class="eyebrow">@(Desk.IsDemo ? "FULFILDESK / FICTIONAL SHIFT PICK LIST" : "FULFILDESK / SHIFT PICK LIST") · @Model.DateValue</p>
+                    <h2>Order @order.Id</h2>
+                    <dl class="print-meta">
+                        <dt>Recorded owner</dt><dd>@order.EmployeeName (@order.EmployeeNumber)</dd>
+                        <dt>Local / source</dt><dd>@order.State / @order.SourceStatus</dd>
+                        <dt>Source checked (UTC)</dt><dd>@order.CheckedAtUtc.ToString("u")</dd>
+                    </dl>
+                    @if (item.HoldReason is { } hold) { <p class="notice warning"><strong>HOLD — resolve before picking.</strong> @hold</p> }
+                    <p class="caption">Saved snapshot · @order.Lines.Length lines · @order.Units units. @(Desk.IsDemo ? "Fictional data." : "Confirm source eligibility in FulfilDesk.")</p>
+                </header>
+                <partial name="_PickLines" model="order.Lines" />
+            </article>
+        }
+    </div>
+}

@@ -1,13 +1,96 @@
 @page
 @model HistoryModel
-@{ ViewData["Title"] = "Handoff & history"; }
-<div class="page-heading"><div><p class="eyebrow">DISPATCH / LOCAL RECORDS</p><h1>Handoff &amp; history</h1><p class="subtitle">@(Desk.IsDemo ? "Fictional packing records and activity. Samples regenerate on restart." : "Export packed orders and review activity.")</p></div><span class="pill">No shipping writeback</span></div>
+@{ ViewData["Title"] = "Handoff & history"; var records = Model.Records; }
+<div class="page-heading">
+    <div><h1>Handoff &amp; history</h1><p class="subtitle">Export packed orders and review recorded activity.</p></div>
+    <a asp-page="/Index" asp-route-Date="@Model.DateValue">← Back to board</a>
+</div>
 <partial name="_Validation" model="ViewData.ModelState" />
-<section class="panel"><form method="get" class="inline"><label for="history-date">Work date @(Desk.IsDemo ? "(fixed sample date by default)" : "(UTC today by default)")</label><input type="date" name="Date" id="history-date" value="@Model.WorkDate.ToString("yyyy-MM-dd")" required /><button class="secondary">Show date</button></form>
-<div class="notice warning"><strong>Stale / unverified historical snapshot — not shipping authorization.</strong> @(Desk.IsDemo ? "This sample export contains fictional records and fictional source-check times. Not for real dispatch. Downloading does not change the demo." : "Export uses last-known source checks, even while connected. It is not a live carrier manifest. Confirm current dispatch decisions in NexaCart independently.")</div>
-<p><strong>@Model.Qualifying</strong> qualifying packed orders. Known ineligible, unavailable or conflicting source records are excluded, not deleted.</p>
-@if (Desk.IsDemo) { <a class="button" asp-page="/History" asp-page-handler="Sample" asp-route-Date="@Model.WorkDate.ToString("yyyy-MM-dd")">Download fictional sample CSV</a> }
-else { <form method="post" asp-page-handler="Export" data-download><input type="hidden" name="Date" value="@Model.WorkDate.ToString("yyyy-MM-dd")" /><label class="check-label"><input type="checkbox" name="acknowledge" value="true" required /> I understand this CSV is a last-known historical snapshot, not shipping authorization.</label><button>Download safe handoff CSV</button></form> }
+
+<section class="panel">
+    <div class="section-heading"><h2>Dispatch handoff</h2><span class="pill"><strong>@records.QualifyingCount</strong> qualifying packed orders</span></div>
+    <form method="get" class="inline">
+        <label for="history-date">Work date (@(Desk.IsDemo ? "sample date" : "UTC today by default"))</label>
+        <input type="date" name="Date" id="history-date" value="@Model.DateValue" required /><button class="secondary">Show date</button>
+    </form>
+    <div class="notice warning"><strong>Stale / unverified historical snapshot — not shipping authorization.</strong>
+        @(Desk.IsDemo ? "This sample export contains fictional records and fictional source-check times. Not for real dispatch." : "Export covers the full work date and uses last-known source checks. Confirm current dispatch decisions in NexaCart.")
+    </div>
+    @if (Desk.IsDemo) {
+        <a class="button" asp-page-handler="Sample" asp-route-Date="@Model.DateValue">Download fictional sample CSV</a>
+    } else {
+        <form method="post" asp-page-handler="Export" asp-all-route-data="@Model.Routes(records.OrderPage, records.EventPage)" data-download>
+            <label class="check-label"><input type="checkbox" name="acknowledge" value="true" required /> I understand this CSV is a last-known historical snapshot, not shipping authorization.</label>
+            <button>Download handoff CSV</button>
+        </form>
+    }
 </section>
-<section class="panel"><h2>Work records · @Model.WorkDate</h2>@if (Model.Orders.Length == 0) { <p class="empty">No assigned work on this date.</p> } else { <div class="table-wrap"><table><thead><tr><th>Order / owner</th><th>Local progress</th><th>Source status</th><th>Source checked UTC</th><th>Export eligibility</th></tr></thead><tbody>@foreach (var o in Model.Orders) { <tr><td><a asp-page="/Order" asp-route-id="@o.Id"><code>@o.Id</code></a><small class="block">@o.EmployeeNumber · @o.EmployeeName</small></td><td>@o.State<small class="block">@o.PackedAtUtc?.ToString("u")</small></td><td>@o.SourceStatus</td><td>@o.CheckedAtUtc.ToString("u")</td><td>@if (o.Blocked != null) { <span class="error-text">Excluded: @o.Blocked</span> } else if (o.Included) { <span>Included — last known only</span> } else { <span>Not locally packed / ineligible</span> }</td></tr> }</tbody></table></div> }</section>
-<section class="panel"><div class="section-heading"><div><p class="eyebrow">@(Desk.IsDemo ? "SAMPLE ACTIVITY" : "PERSISTENT ACTIVITY")</p><h2>Activity timeline</h2><p class="muted">All work dates, newest first. Event timestamps are UTC. Page @Model.EventPage.</p></div></div><ol class="timeline">@foreach (var e in Model.Events) { <li><time>@e.AtUtc.ToString("u")</time><div><strong>@e.Action</strong>@if (e.OrderId.HasValue) { <a asp-page="/Order" asp-route-id="@e.OrderId"> · @e.OrderId.ToString()![..8]</a> }<p>@e.Detail</p></div></li> }</ol><div class="inline">@if (Model.EventPage > 1) { <a asp-page="/History" asp-route-Date="@Model.WorkDate.ToString("yyyy-MM-dd")" asp-route-EventPage="@(Model.EventPage - 1)">← Newer</a> }@if (Model.MoreEvents) { <a asp-page="/History" asp-route-Date="@Model.WorkDate.ToString("yyyy-MM-dd")" asp-route-EventPage="@(Model.EventPage + 1)">Older →</a> }</div></section>
+
+<section id="work-records" class="panel">
+    <div class="section-heading">
+        <h2>Work records · @Model.DateValue</h2>
+        @if (Model.Filter.HasOrderFilter) {
+            <a asp-page="/History" asp-all-route-data="@Model.Routes(1, records.EventPage, includeOrders: false)" asp-fragment="work-records">Clear record filters</a>
+        }
+    </div>
+    <form method="get" asp-fragment="work-records" class="filter-grid">
+        @foreach (var route in Model.Routes(1, records.EventPage, includeOrders: false)) { <input type="hidden" name="@route.Key" value="@route.Value" /> }
+        <div><label asp-for="OrderSearch">Order ID or recorded owner</label><input asp-for="OrderSearch" type="search" maxlength="100" /></div>
+        <div><label asp-for="Eligibility">Handoff eligibility</label><select asp-for="Eligibility">
+            <option value="">All work records</option><option value="included">Qualifies for CSV</option>
+            <option value="excluded">Source blocked</option><option value="pending">Packing incomplete</option>
+        </select></div>
+        <button class="secondary">Filter work records</button>
+    </form>
+    @if (records.Orders.Length == 0) {
+        <p class="empty">@(records.TotalDateOrders == 0 ? "No assigned work on this date." : "No work records match these filters.")</p>
+    } else {
+        <div class="table-wrap"><table class="dense-table">
+            <thead><tr><th scope="col">Order / owner</th><th scope="col">Local progress</th><th scope="col">Source status</th><th scope="col">Source checked UTC</th><th scope="col">Export eligibility</th></tr></thead>
+            <tbody>@foreach (var o in records.Orders) {
+                <tr><td><a asp-page="/Order" asp-route-id="@o.Id"><code>@o.Id</code></a><small class="block">@o.EmployeeNumber · @o.EmployeeName</small></td>
+                <td><span class="pill local-@o.State.ToString().ToLowerInvariant()">@o.State</span><small class="block">@o.PackedAtUtc?.ToString("u")</small></td>
+                <td>@o.SourceStatus</td><td>@o.CheckedAtUtc.ToString("u")</td>
+                <td>@if (o.Blocked != null) { <span class="error-text">Excluded: @o.Blocked</span> } else if (o.Included) { <span>Qualifies · last-known check</span> } else { <span>Packing incomplete or source ineligible</span> }</td></tr>
+            }</tbody>
+        </table></div>
+        <nav class="inline pagination" aria-label="Work records pages">
+            @if (records.OrderPage > 1) { <a asp-page="/History" asp-all-route-data="@Model.Routes(records.OrderPage - 1, records.EventPage)" asp-fragment="work-records">← Previous</a> }
+            <span>Page @records.OrderPage of @records.OrderPages · @records.FilteredDateOrders of @records.TotalDateOrders records</span>
+            @if (records.OrderPage < records.OrderPages) { <a asp-page="/History" asp-all-route-data="@Model.Routes(records.OrderPage + 1, records.EventPage)" asp-fragment="work-records">Next →</a> }
+        </nav>
+    }
+</section>
+
+<section id="activity" class="panel">
+    <div class="section-heading">
+        <div><h2>Activity timeline</h2><p class="muted">All work dates. Event timestamps use UTC.</p></div>
+        @if (Model.Filter.HasEventFilter) {
+            <a asp-page="/History" asp-all-route-data="@Model.Routes(records.OrderPage, 1, includeEvents: false)" asp-fragment="activity">Clear activity filters</a>
+        }
+    </div>
+    <form method="get" asp-fragment="activity" class="filter-grid">
+        @foreach (var route in Model.Routes(records.OrderPage, 1, includeEvents: false)) { <input type="hidden" name="@route.Key" value="@route.Value" /> }
+        <div><label asp-for="EventSearch">Order ID or event text</label><input asp-for="EventSearch" type="search" maxlength="100" /></div>
+        <div><label asp-for="EventAction">Action</label><select asp-for="EventAction"><option value="">All actions</option>
+            @foreach (var action in records.AvailableActions) { <option value="@action">@action</option> }
+        </select></div>
+        <div><label asp-for="EventFrom">From (UTC)</label><input asp-for="EventFrom" type="date" /></div>
+        <div><label asp-for="EventTo">Through (UTC)</label><input asp-for="EventTo" type="date" /></div>
+        <button class="secondary">Filter activity</button>
+    </form>
+    @if (records.Events.Length == 0) { <p class="empty">No activity matches these filters.</p> }
+    <ol class="timeline">
+        @foreach (var e in records.Events) {
+            <li><time datetime="@e.AtUtc.ToString("O")">@e.AtUtc.ToString("u")</time>
+            <div><strong>@e.Action</strong>@if (e.OrderId is { } id) { <a asp-page="/Order" asp-route-id="@id" title="@id"> · @id.ToString()[..8]</a> }<p>@e.Detail</p></div></li>
+        }
+    </ol>
+    @if (records.Events.Length > 0) {
+        <nav class="inline pagination" aria-label="Activity pages">
+            @if (records.EventPage > 1) { <a asp-page="/History" asp-all-route-data="@Model.Routes(records.OrderPage, records.EventPage - 1)" asp-fragment="activity">← Newer</a> }
+            <span>Page @records.EventPage of @records.EventPages</span>
+            @if (records.EventPage < records.EventPages) { <a asp-page="/History" asp-all-route-data="@Model.Routes(records.OrderPage, records.EventPage + 1)" asp-fragment="activity">Older →</a> }
+        </nav>
+    }
+</section>
