@@ -1,112 +1,54 @@
-# Product specification
+# Operational guide
 
-Scope and workflow for the local MVP. See [VERIFICATION_RESULTS.md](VERIFICATION_RESULTS.md) for isolated test results and remaining live checks.
+FulfilDesk is a trusted-workstation tool for one supervisor. It assumes the merchant uses NexaCart for orders and Emplyo for staff records. NexaCart owns payments, stock, and shipping. Emplyo owns staff administration, attendance, and leave.
 
-`PortfolioDemo` mode provides anonymous, fictional, read-only browsing without either source. Public hosting, generated sample snapshots and ephemeral storage are authorized only for this isolated mode; the operational workflow below is unchanged. See [PORTFOLIO_DEMO.md](PORTFOLIO_DEMO.md).
+## Setup
 
-## Users and purpose
+Use the SDK selected by [global.json](../global.json). The application uses SQLite and runs within this checkout. Run the following from the repository root on GNU/Linux.
 
-**Primary user:** one trusted operations supervisor on a local workstation, coordinating fulfillment for a small merchant.
+```bash
+dotnet restore FulfilDesk.slnx --locked-mode
+cp --update=none .env.example .env
+set -a
+source ./.env
+set +a
+dotnet run --project src/FulfilDesk.Web --no-restore --no-launch-profile -- migrate
+dotnet run --project src/FulfilDesk.Web --no-restore --no-launch-profile
+```
 
-**Assumption:** the merchant uses NexaCart for customer orders and Emplyo for staff records. No organization-specific facts beyond that assumption have been supplied.
+Open [127.0.0.1:5090](http://127.0.0.1:5090), or the exact URL you configured. ASP.NET Core requires the explicit shell-loading step for `.env`. Source only your trusted, credential-free local file.
 
-NexaCart owns commerce rules; Emplyo owns employee administration, attendance and leave. FulfilDesk tracks manual availability, order ownership, picking and local packing for dispatch handoff.
-
-Employee names on assignments do not create employee login accounts. This MVP is not an employee self-service portal and does not inherit Emplyo's authorization policies.
-
-## Five essential features
-
-### 1. Import the staff roster
-
-- Accept the existing full, unfiltered Emplyo employee-directory CSV.
-- Show a preview with additions, updates, employees missing from the new snapshot and employees that will become ineligible.
-- Commit only after a supervisor confirms the preview and confirms the file is a full, unfiltered directory. The CSV itself cannot prove that it is unfiltered.
-- Use the exported employee number as the identity boundary; never infer matches from names or email addresses.
-- Only employees present in the current import with `Status=Active` can receive new work. `Pending`, `OnLeave`, `Suspended` and `Terminated` are ineligible.
-- Preserve historical assignments when an employee disappears or becomes ineligible. Do not infer that a missing employee was terminated.
-- Record import time, not a fabricated source-export time. Display that the roster is a manually imported snapshot.
-- Reject invalid, duplicate or header-only files without replacing the existing roster. A genuine empty-roster replacement is outside the initial workflow.
-
-### 2. Read the order backlog
-
-- A connection page accepts a NexaCart admin token locally; no source-system password is collected.
-- Fetch all pages of `CONFIRMED` and `PROCESSING` orders and their line-item details within documented safety limits.
-- Refresh existing tracked orders as well as newly listed ones, so an order that becomes cancelled/shipped does not linger as eligible work.
-- Deduplicate by source order UUID, preserve local assignments/checklists and display the last successful check.
-- Show useful empty, disconnected, expired-token, unavailable-source and malformed-response states. Failed requests must not look like an empty successful backlog.
-
-These statuses mean operationally eligible according to this MVP, not independently verified payment. NexaCart permits admins to confirm unpaid orders.
-
-### 3. Plan a daily batch
-
-- Select a work date and create/open that date's batch.
-- Availability is false by default and set manually for that date. Imported `Active` status alone is not proof of presence, lack of approved leave or suitability for warehouse work.
-- Assign an eligible order to an active, present-in-roster employee explicitly marked available for that date.
-- Show each person's assigned order count, unit count and progress. These are workload counts, not productivity scores or staffing forecasts.
-- Prevent an order from being allocated twice, including across different dates or browser tabs.
-- Allow a supervisor to reassign or move unfinished work with a required reason, preserving checklist progress and recording the previous/new owner and batch. Explain that checked items carry over; do not secretly restart fulfillment.
-
-### 4. Pick and pack
-
-- Provide an order work page with SKU, product name and required quantity per line, plus a check for the whole line's required quantity.
-- Provide a readable, printable per-order pick list containing the order reference, work date, employee and source-check timestamp. Include no customer address or payment data.
-- Enforce the local workflow and eligibility rules below on the server.
-- Allow `Packed` only after every line is checked and a fresh NexaCart detail read still shows an eligible status and unchanged item snapshot.
-- Say **"Packed in FulfilDesk; NexaCart unchanged"** at the completion boundary.
-
-### 5. Export dispatch handoff and retain history
-
-- For a selected work date, export locally packed orders whose last known source status remains `CONFIRMED` or `PROCESSING`.
-- Exclude known cancelled, shipped, delivered, unavailable or conflicting orders from the dispatch selection; keep them visible in history with the reason.
-- Label the export as a snapshot of local packing records, not shipping authorization or a live carrier manifest.
-- Include source-check and export timestamps, so offline/history exports do not pretend to be fresh.
-- Preserve imports, assignments, reassignment reasons, picking/packing events and relevant source-status changes across restarts.
-
-## State and eligibility
-
-| Local state | Meaning | Allowed forward action |
-| --- | --- | --- |
-| Unassigned | Imported order without an owner/batch | Assign to an eligible employee and work date |
-| Assigned | Owned work, not started | Start picking |
-| Picking | Work in progress; line checks may be changed | Pack once all required lines are checked |
-| Packed | Local packing complete | No repeat packing, automatic reset or further assignment |
-
-Reassigning/moving `Assigned` or `Picking` work does not change its local state. The new owner must be eligible/available on the destination date; progress and history remain intact. A packed-order reopening workflow is excluded.
-
-Source blocking is separate from this state machine. For example, `Picking` plus source `CANCELLED` remains a historical picking record with a blocking source state; it does not become `Packed` or disappear.
-
-Before assignment, starting, checklist mutations and packing, re-read that order from NexaCart. A failed check must reject forward work; a confirmed terminal/ineligible source state must be saved/displayed without applying the requested local action. Reassignment requires the same source check. No new work advances offline.
-
-If the assigned employee becomes missing, inactive or unavailable, stop forward work until the supervisor restores eligible availability or reassigns unfinished work. Preserve history rather than silently changing ownership.
-
-These checks cannot create an atomic transaction with NexaCart. A source order can change immediately after a GET; disclose this unavoidable read-only integration limitation. The real order lifecycle remains NexaCart's responsibility.
-
-## Minimum usable interface
-
-The exact routes/layout are flexible, but the interface must cover:
-
-| Area | Required outcome |
+| Setting | Default |
 | --- | --- |
-| Connection / setup | Source URL display, local token entry/disconnect, expiry/failure feedback and source-check time |
-| Roster | Upload, row-level errors, preview/confirmation, current roster and import time |
-| Daily board | Explicit date, availability controls, backlog, assignments and per-person order/unit counts |
-| Order work | Source/local status shown separately, items, ownership, line checks, start/pack controls and print view |
-| Handoff / history | Date filter, packed-order export, persistent activity and visibly blocked records |
+| `ASPNETCORE_ENVIRONMENT` | `Production` in the template |
+| `ASPNETCORE_URLS` | `http://127.0.0.1:5090` |
+| `FulfilDesk__NexaCartBaseUrl` | `http://127.0.0.1:8080` |
+| `FulfilDesk__DataDirectory` | `App_Data` under `src/FulfilDesk.Web` |
+| `FulfilDesk__Mode` | `Operational` when absent |
 
-Use labelled inputs, keyboard-accessible controls, clear validation summaries, responsive tables/cards, loading feedback and print CSS. Routine actions should not require hand-editing a database or using an API console.
+The explicit `migrate` command applies FulfilDesk migrations to its own database. Normal startup requires an up-to-date schema. Each database is tied to a canonical source URL. Use separately approved storage to switch source instances. The application cannot reliably detect a replaced source database behind the same URL. [Storage rules](ARCHITECTURE.md#storage-and-time)
 
-Default the work-date selector to the current UTC date and label that default. The supervisor can choose another date. Do not assume Emplyo's configured organization time zone is known; it is not in the directory export. Persist work dates as dates and event times in UTC.
+## Daily workflow
 
-## Explicit exclusions
+1. **Import the roster.** As an Emplyo HR Manager or Administrator, open Reports → Employee directory and export the full directory without filters. Upload it in FulfilDesk, review missing and newly ineligible staff first, and page through the other changes. Confirm the preview and acknowledge that the export is unfiltered. Missing employees keep their history. [CSV contract](INTEGRATIONS.md#emplyo-directory)
+2. **Connect and refresh.** Obtain an ADMIN access token through NexaCart's supported client. Enter it in FulfilDesk's local Connection form. A successful refresh confirms connectivity. Refreshes read eligible orders and recheck tracked orders while preserving existing assignments and line checks.
+3. **Open a work date.** The board defaults to today in UTC. Create or open its batch and mark staff available for that date. Eligibility requires a current `Active` roster record and explicitly declared availability. The board shows per-person order and unit counts.
+4. **Assign, pick, and pack.** An order follows `Unassigned → Assigned → Picking → Packed`. Check each full line quantity before packing. A fresh detail read checks source status and item details before each supported order-work change. If unfinished work moves, choose an eligible destination owner and date and enter a reason. Checked lines carry over. Packed work is final.
+5. **Print or hand off.** Print the order's pick list for its items, owner, work date, and last source check. For the selected date, review handoff exclusions and acknowledge the warning about stale or unverified data before downloading the CSV. Only local `Packed` orders with last-known `CONFIRMED` or `PROCESSING` status and no blocker qualify. History keeps a paged timeline and recorded owners across dates. [Output contract](INTEGRATIONS.md#handoff-csv-and-print)
 
-- Editing either source repository or source database.
-- Source API writes, order checkout, payment handling, stock adjustment, shipping-status updates, carrier labels or real dispatch integration.
-- Automatic availability based on attendance, leave balances or employee status; attendance/leave imports are not in the MVP.
-- Employee CRUD, HR lifecycle tasks, payroll, labor-law rules, shifts, optimization or performance ratings.
-- SSO, shared accounts with either source, employee login, multi-tenant or public-network **operational** deployment.
-- Webhooks, background synchronization, push notifications, external storage, telemetry or paid services. Render Free hosting is permitted only for the fictional portfolio demo.
-- Automatic demo data or silently mocked connections in **operational** mode. Fictional fixtures belong in tests; explicit portfolio mode may author only labelled, isolated, read-only sample snapshots.
+Availability is manual because the directory records employment status. FulfilDesk stores local progress separately from NexaCart status. Even a fresh source read cannot verify shipping authorization or guarantee the order stays eligible after the read.
 
-## Definition of product success
+## Backup and troubleshooting
 
-A supervisor can import a genuine supported roster export, enter a locally obtained NexaCart admin token, fetch existing eligible orders, allocate and pack one order with enforced item checks, restart FulfilDesk without losing progress/history, and export a safe, clearly labelled dispatch handoff. All operations leave NexaCart and Emplyo unchanged. Detailed verification requirements live in [VERIFICATION.md](VERIFICATION.md).
+Stop FulfilDesk and copy the private data directory, including any SQLite sidecars, to an approved secure location. The default database is `src/FulfilDesk.Web/App_Data/fulfildesk.db`. Backups contain employee names and work history. Preserve existing storage when diagnosing an issue.
+
+| Symptom | Action |
+| --- | --- |
+| Missing or outdated schema | Stop FulfilDesk, load the same configuration, run `migrate`, and restart. |
+| Port in use or rejected origin | Use an unused loopback port and open the exact configured scheme, host, and port. |
+| Rejected CSV | Check that it is a full UTF-8 directory export with the documented headers. Read the row or schema errors in the preview. |
+| Expired or stale preview | Upload again to preview against the current roster. |
+| Expired token or 401/403 | Enter a valid ADMIN token locally and refresh. |
+| Refused connection, timeout, or source error | Check the existing NexaCart instance and retry manually. |
+| Blocked work | Inspect the source status, item conflict, and owner eligibility. Refresh or reassign eligible unfinished work as appropriate. |
+| Stale or rejected form after a restart | Reload the page before trying again. |
