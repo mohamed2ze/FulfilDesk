@@ -5,10 +5,12 @@ Run the locked restore, Release build, and full test suite from the repository r
 ```bash
 dotnet restore FulfilDesk.slnx --locked-mode
 dotnet build FulfilDesk.slnx -c Release --no-restore
-dotnet test FulfilDesk.slnx -c Release --no-build
+dotnet test tests/FulfilDesk.Tests/FulfilDesk.Tests.csproj -c Release --no-build
 ```
 
-Run the dependency audit and check for pending EF model changes.
+The test command targets the test project directly; `dotnet test FulfilDesk.slnx --no-build` does not apply `--no-build` correctly and is not used here.
+
+Run the dependency audit and check for pending EF model changes. The EF tool is declared in `.config/dotnet-tools.json`; restore it once per checkout.
 
 ```bash
 dotnet list FulfilDesk.slnx package --vulnerable --include-transitive

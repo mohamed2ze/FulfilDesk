@@ -10,7 +10,7 @@ NexaCart remains the system of record for order status, payment, inventory, and 
 
 ## Set up the workstation
 
-From the repository root on GNU/Linux, use the SDK pinned in [global.json](global.json).
+From the repository root on GNU/Linux, use the SDK pinned in [global.json](global.json):
 
 ```bash
 dotnet restore FulfilDesk.slnx --locked-mode
@@ -26,11 +26,15 @@ dotnet run --project src/FulfilDesk.Web -c Release --no-build --no-launch-profil
 dotnet run --project src/FulfilDesk.Web -c Release --no-build --no-launch-profile
 ```
 
-Open [127.0.0.1:5090](http://127.0.0.1:5090) or the exact loopback URL in your configuration. The template uses NexaCart at `http://127.0.0.1:8080` and private storage in `src/FulfilDesk.Web/App_Data/`. Set the source URL before the first migration. Use the same configuration for upgrades and backups. [Operational setup and recovery](docs/PRODUCT.md)
+The `check` command prints `FulfilDesk operational check: OK` and lists the bound source, applied migrations, and workspace counts. Open [127.0.0.1:5090](http://127.0.0.1:5090) — the Daily board should load with your roster, availability, and backlog. Full setup, source binding, and recovery detail: [Operational guide](docs/PRODUCT.md#setup).
+
+The template uses NexaCart at `http://127.0.0.1:8080` and private storage in `src/FulfilDesk.Web/App_Data/`. Set the source URL before the first migration. Use the same configuration for upgrades and backups.
 
 1. In Emplyo, export **Reports → Employee directory** with both filters empty. Upload the CSV in **Team roster**, review the changes, and confirm the full directory.
 2. Set availability for the work date. On **Connection**, enter the ADMIN token obtained in NexaCart’s supported client. Return to **Daily board** and refresh to load the backlog.
 3. Assign orders, confirm full-quantity picking, and complete local packing. Review **Handoff & history** before downloading the work date’s CSV.
+
+Full daily workflow, diagnostics, backup, and troubleshooting: [Operational guide](docs/PRODUCT.md#daily-workflow).
 
 ## Operational workspace
 
@@ -45,6 +49,7 @@ The screenshots use operational mode with isolated SQLite, a fictional roster, a
 The suite exercises real SQLite, source ownership at migration, transactional workflow, GET-only networking, safe imports and exports, and actual forms with antiforgery. See the latest full-suite counts, browser and print evidence, and remaining live prerequisites. [Verification results](docs/VERIFICATION_RESULTS.md)
 
 - [Product guide](docs/PRODUCT.md) for setup, daily workflow, diagnostics, and backup
+- [Contributor guide](CONTRIBUTING.md) for build, test, verify, run, style, and commits
 - [Integration contracts](docs/INTEGRATIONS.md) for order reads, directory import, print, and CSV handoff
 - [Architecture](docs/ARCHITECTURE.md) for persistence, concurrency, and local security
 - [Verification commands and acceptance checks](docs/VERIFICATION.md)
