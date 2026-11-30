@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var demo = DemoHosting.IsEnabled(builder.Configuration);
+var deploymentHost = demo ? DemoHosting.ProductionDeploymentHost(builder.Configuration) : null;
 if (builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren().Any() ||
     !string.IsNullOrEmpty(builder.Configuration["HTTP_PORTS"]) || !string.IsNullOrEmpty(builder.Configuration["HTTPS_PORTS"]))
     throw new DeskException("Use only ASPNETCORE_URLS for the single loopback listener; Kestrel endpoints/HTTP_PORTS overrides are not supported.");
@@ -124,25 +125,37 @@ app.Use(async (context, next) =>
     context.Response.Headers.XFrameOptions = "DENY";
     context.Response.Headers["Referrer-Policy"] = demo ? "no-referrer" : "same-origin";
     var expected = settings.Origin.GetLeftPart(UriPartial.Authority);
+    var isRead = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
+    var hasBody = context.Request.ContentLength > 0 || context.Request.Headers.TransferEncoding.Count != 0;
     // Hosted ingress terminates HTTPS and forwards HTTP privately. Never trust client-supplied
     // X-Forwarded-* values or use them to select an origin. All demo links are relative.
     if (!string.Equals(context.Request.Host.Value, settings.Origin.Authority, StringComparison.OrdinalIgnoreCase) ||
         !demo && context.Request.Scheme != settings.Listener.Scheme)
-    { context.Response.StatusCode = 400; await context.Response.WriteAsync("Unapproved Host or scheme."); return; }
+    {
+        if (isRead && !hasBody && deploymentHost != null &&
+            string.Equals(context.Request.Host.Value, deploymentHost, StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.Redirect(settings.Origin.AbsoluteUri);
+            return;
+        }
+        context.Response.StatusCode = 400;
+        await context.Response.WriteAsync("Unapproved Host or scheme.");
+        return;
+    }
     if (demo)
     {
         context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
         if (settings.Origin.Scheme == "https") context.Response.Headers.StrictTransportSecurity = "max-age=31536000";
-        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+        if (!isRead)
         {
             context.Response.StatusCode = 405; context.Response.Headers.Allow = "GET, HEAD";
             await context.Response.WriteAsync("Fictional portfolio demo: read-only. Connections, uploads and operational actions are disabled.");
             return;
         }
-        if (context.Request.ContentLength > 0 || context.Request.Headers.TransferEncoding.Count != 0)
+        if (hasBody)
         { context.Response.StatusCode = 400; await context.Response.WriteAsync("Demo browsing requests must not contain a body."); return; }
     }
-    if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+    if (!isRead)
     {
         var origin = context.Request.Headers.Origin.ToString();
         var referer = context.Request.Headers.Referer.ToString();

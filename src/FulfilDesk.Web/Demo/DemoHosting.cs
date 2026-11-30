@@ -9,6 +9,12 @@ public static class DemoHosting
 {
     public static bool IsVercel(IConfiguration configuration) => configuration["VERCEL"] == "1";
 
+    public static string? ProductionDeploymentHost(IConfiguration configuration)
+    {
+        var host = configuration["VERCEL_URL"];
+        return IsVercel(configuration) && configuration["VERCEL_ENV"] == "production" && IsVercelHost(host) ? host : null;
+    }
+
     public static bool IsEnabled(IConfiguration configuration)
     {
         var demo = configuration["FulfilDesk:Mode"] switch
@@ -39,8 +45,8 @@ public static class DemoHosting
         var publicText = configuration["FulfilDesk:DemoPublicUrl"];
         if (vercel)
         {
-            var host = configuration["VERCEL_PROJECT_PRODUCTION_URL"] ?? "";
-            if (!Regex.IsMatch(host, @"\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.vercel\.app\z", RegexOptions.CultureInvariant))
+            var host = configuration["VERCEL_PROJECT_PRODUCTION_URL"];
+            if (!IsVercelHost(host))
                 throw new DeskException("Vercel demo requires its assigned vercel.app production hostname.");
             publicText = "https://" + host;
         }
@@ -48,6 +54,9 @@ public static class DemoHosting
             throw new DeskException("A public demo origin is required for a container listener.");
         return (listener, PublicOrigin(publicText ?? listener.AbsoluteUri));
     }
+
+    private static bool IsVercelHost(string? host) => host != null &&
+        Regex.IsMatch(host, @"\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.vercel\.app\z", RegexOptions.CultureInvariant);
 
     public static Uri PublicOrigin(string value)
     {

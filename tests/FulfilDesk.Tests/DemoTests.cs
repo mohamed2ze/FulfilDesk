@@ -27,13 +27,15 @@ public sealed class DemoFactory : WebApplicationFactory<Program>
     private IHost? host;
     private string? dataPath;
     public const string Host = "fulfildesk-test.vercel.app";
+    public const string DeploymentHost = "fulfildesk-test-instance.vercel.app";
     public ForbiddenDemoHttp Outbound { get; } = new();
     protected override IHost CreateHost(IHostBuilder builder)
     {
         builder.ConfigureHostConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["FulfilDesk:Mode"] = "PortfolioDemo", ["VERCEL"] = "1",
-            ["VERCEL_PROJECT_PRODUCTION_URL"] = Host, ["PORT"] = "10000"
+            ["VERCEL_PROJECT_PRODUCTION_URL"] = Host, ["PORT"] = "10000",
+            ["VERCEL_ENV"] = "production", ["VERCEL_URL"] = DeploymentHost
         }));
         host = base.CreateHost(builder);
         dataPath = host.Services.GetRequiredService<DeskSettings>().DataPath;
@@ -246,6 +248,26 @@ public sealed class DemoTests
         using var head = await browser.SendAsync(new HttpRequestMessage(HttpMethod.Head, "/"));
         Assert.Equal(HttpStatusCode.OK, head.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/healthz")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_production_deployment_host_only_redirects_bodyless_reads_to_the_canonical_board()
+    {
+        await using var f = new DemoFactory();
+        using var browser = f.Browser();
+        var deployment = new Uri($"https://{DemoFactory.DeploymentHost}/?sample=discard");
+        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
+        {
+            using var request = new HttpRequestMessage(method, deployment);
+            using var response = await browser.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal(new Uri($"https://{DemoFactory.Host}/"), response.Headers.Location);
+        }
+        using var post = await browser.PostAsync(deployment, new StringContent("fictional"));
+        Assert.Equal(HttpStatusCode.BadRequest, post.StatusCode);
+        using var getWithBody = new HttpRequestMessage(HttpMethod.Get, deployment) { Content = new StringContent("fictional") };
+        using var rejected = await browser.SendAsync(getWithBody);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
     }
 
     [Fact]
