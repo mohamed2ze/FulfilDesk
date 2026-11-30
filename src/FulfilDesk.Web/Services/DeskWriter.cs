@@ -12,7 +12,12 @@ public sealed class DeskWriter(DeskDb db, WriteGate gate, TimeProvider clock, De
     public async Task<T> Run<T>(Func<DeskMetadata, Task<T>> change, long? revision = null, CancellationToken ct = default)
     {
         settings.RequireOperational();
+        // Only release the write gate if it was actually acquired. If WaitAsync is cancelled
+        // before acquiring, unconditional Release would spuriously wake a waiter and break
+        // mutual exclusion between concurrent write transactions.
+        var acquired = false;
         await gate.Value.WaitAsync(ct);
+        acquired = true;
         try
         {
             db.ChangeTracker.Clear();
@@ -28,7 +33,11 @@ public sealed class DeskWriter(DeskDb db, WriteGate gate, TimeProvider clock, De
         catch (DbUpdateConcurrencyException) { throw new DeskException(Rules.Stale); }
         catch (DbUpdateException) { throw new DeskException("A conflicting or invalid database update was rejected. Reload and retry."); }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6 or 19) { throw new DeskException(Rules.Stale); }
-        finally { db.ChangeTracker.Clear(); gate.Value.Release(); }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            if (acquired) gate.Value.Release();
+        }
     }
 
     public void Event(string action, Guid? orderId, string detail)
