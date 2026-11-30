@@ -1,6 +1,6 @@
 # Portfolio demo
 
-The same Razor Pages application opens with fictional staff, orders, and history for November 13, 2026 and the previous day. Each start creates a new SQLite snapshot in `.portfolio-demo/`. The running app uses read-only SQLite connections and permits bodyless GET and HEAD requests. Source calls, operational settings, tokens, uploads, visitor sessions, and mutations are disabled. Public hosting is reserved for this mode.
+The same Razor Pages application opens with fictional staff, orders, and history for November 13, 2026 and the previous day. Each start creates a new SQLite snapshot in `.portfolio-demo/` for local previews or in a private temporary directory on Vercel. The running app uses read-only SQLite connections and permits bodyless GET and HEAD requests. Source calls, operational settings, tokens, uploads, visitor sessions, and mutations are disabled. Public hosting is reserved for this mode.
 
 ## Local verification and preview
 
@@ -25,14 +25,44 @@ docker run --rm --name fulfildesk-portfolio-preview -p 127.0.0.1:5092:10000 \
   -e FulfilDesk__DemoPublicUrl=http://127.0.0.1:5092 fulfildesk-portfolio-demo:verified
 ```
 
-Run the smoke script against port 5092. The [Dockerfile](../Dockerfile) pins the SDK and runtime by digest and runs as the unprivileged `app` user. The [build context allowlist](../.dockerignore) excludes local runtime data, exports, secrets, and artifacts.
+In a second terminal, run `python3 scripts/verify-demo.py --allow-local http://127.0.0.1:5092`. The [Dockerfile](../Dockerfile) pins the SDK and runtime by digest and runs as the unprivileged `app` user. The [build context allowlist](../.dockerignore) excludes local runtime data, exports, secrets, and artifacts.
 
-## Render hosting
+## Vercel hosting
 
-The [Render Blueprint](../render.yaml) prepares one Free Docker web service with automatic deployment disabled. Local checks passed and a public deployment remains unverified. [Demo verification](DEMO_VERIFICATION.md)
+Use a personal Vercel Hobby workspace and one project connected to the existing repository. Vercel builds the root Dockerfile and runs it as a container Function. [Vercel Container Runtime](https://vercel.com/docs/functions/runtimes/container) · [Hobby plan](https://vercel.com/docs/plans/hobby)
 
-1. In your own Render Hobby workspace, connect the reviewed FulfilDesk repository and import the Blueprint. For manual setup, select Docker, Free compute, root build context, `./Dockerfile`, and `/healthz` for the health check. Leave automatic deploys off. Stop if a paid plan or payment method is required.
-2. Set `ASPNETCORE_ENVIRONMENT=Production` and `FulfilDesk__Mode=PortfolioDemo`. Render supplies `RENDER`, `PORT`, and `RENDER_EXTERNAL_URL`. Use the repository build inputs. Keep operational files, credentials, additional services, and persistent disks out of the deploy.
-3. After a manual deploy, open the assigned HTTPS URL anonymously and run `python3 scripts/verify-demo.py https://YOUR-ACTUAL-SERVICE.onrender.com` with the assigned hostname. Check the browser console and inspect print preview. Record the verified URL, deploy ID, commit, and cold start in the demo results.
+| Setting | Value |
+| --- | --- |
+| Source | `mohamed2ze/FulfilDesk`, branch `main` |
+| Project | `fulfildesk-demo`, Hobby, Container preset |
+| Build | Repository root as Docker context, `./Dockerfile`, Dockerfile entry point |
+| Automatic Git deploys | Disabled by `git.deploymentEnabled` in [vercel.json](../vercel.json) |
+| ASP.NET Core environment | `ASPNETCORE_ENVIRONMENT=Production` |
+| Application mode | `FulfilDesk__Mode=PortfolioDemo` |
+| HTTP port | `PORT=10000` in the Production project environment |
+| System environment variables | Automatically exposed. The container uses `VERCEL` and `VERCEL_PROJECT_PRODUCTION_URL`. |
+| Deployment protection | Standard Protection keeps the assigned production domain available to anonymous visitors |
+| HTTP readiness check | `/healthz` |
+| Storage | Private temporary SQLite created from the fictional seed on startup |
 
-Render terminates HTTPS. FulfilDesk checks the configured public hostname and ignores forwarded-host and forwarded-scheme headers. Deployment, restart, and container replacement regenerate the sample database. Roll back using a previously verified demo deployment or known-good demo commit. Recheck free-tier quotas, sleep, and billing terms before account setup or redeployment. [Render Free services](https://render.com/docs/free) · [Render billing FAQ](https://render.com/docs/faq#all-of-my-services-run-on-free-instances-can-i-still-be-billed)
+1. Run the [Release checks](VERIFICATION.md) and local preview. Confirm that `origin/main` points to the reviewed application commit and that the [Docker context allowlist](../.dockerignore) includes only the build inputs.
+2. In the owner's Hobby workspace, import the FulfilDesk repository and apply the settings above. Scope any GitHub connection to FulfilDesk. Keep operational data, credentials, integration settings, preview services, persistent storage, and custom domains out of the project. Stop if setup requires payment, a paid plan, or a repository visibility change. [Vercel Git deployments](https://vercel.com/docs/git)
+3. Vercel terminates TLS and forwards requests to Kestrel on `0.0.0.0:10000`. FulfilDesk accepts only the public hostname reported by `VERCEL_PROJECT_PRODUCTION_URL`. Keep Standard Protection for generated deployment and preview URLs. [Vercel system variables](https://vercel.com/docs/environment-variables/system-environment-variables) · [Deployment Protection](https://vercel.com/docs/deployment-protection#standard-protection)
+
+### Redeploy and roll back
+
+In the project's **Deployments** page, choose **Create Deployment** and enter the full SHA of the locally verified `main` commit. Wait for **Ready**, confirm the SHA and deployment ID, and promote the deployment to the production domain if needed. Then run anonymous verification. [Manual Git deployments](https://vercel.com/docs/git#creating-a-deployment-from-a-git-reference) · [Promoting a deployment](https://vercel.com/docs/deployments/promoting-a-deployment)
+
+To restore the previous verified production deployment, choose **Instant Rollback** on the project overview and confirm the production domain and target deployment. Hobby can roll back to the immediately previous production deployment. For older versions, manually deploy the verified SHA. Run the anonymous checks again after recovery. [Vercel Instant Rollback](https://vercel.com/docs/instant-rollback)
+
+### Verify the public demo
+
+Open the assigned production HTTPS origin in a fresh browser session. Confirm that `/healthz` returns `FulfilDesk fictional read-only demo`. Run the smoke script from the reviewed checkout, using the production domain shown in Vercel.
+
+```bash
+python3 scripts/verify-demo.py 'https://YOUR-PROJECT.vercel.app'
+```
+
+Browse the Daily board, an order's read-only details, and Handoff & history. Download the labelled fictional CSV and check its two qualifying rows. Inspect the order and shift pick lists in browser print preview and check the browser console for errors. Track print preview and physical print separately.
+
+To measure a cold start, leave the production domain idle for more than five minutes and time the first anonymous request that returns the expected application response. Follow immediately with a warm request and record both timings, the idle interval, and any intermediary response. Record the URL, deployment ID, application SHA, smoke count, and browser results in [Demo verification](DEMO_VERIFICATION.md). A documentation-only commit can follow the deployed SHA. [Vercel scale-in behavior](https://vercel.com/docs/functions/runtimes/container#scale-in-behavior)

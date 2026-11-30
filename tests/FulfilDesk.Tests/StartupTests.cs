@@ -17,7 +17,7 @@ public sealed class StartupTests
     [InlineData("kestrel-override", "Kestrel endpoints/HTTP_PORTS")]
     [InlineData("content-root-override", "Web content root must be")]
     [InlineData("forwarded-override", "Automatic forwarded-header trust")]
-    [InlineData("render-operational", "Only PortfolioDemo mode")]
+    [InlineData("vercel-operational", "Only PortfolioDemo mode")]
     [InlineData("demo-operational-config", "Demo mode rejects operational configuration")]
     [InlineData("demo-content-root", "Demo content root must be")]
     [InlineData("demo-migrate", "Demo maintenance is disabled")]
@@ -37,7 +37,7 @@ public sealed class StartupTests
         start.Environment["ASPNETCORE_URLS"] = kind == "unsafe-listener" ? "http://0.0.0.0:5090" : "http://127.0.0.1:5090";
         if (kind == "kestrel-override") start.Environment["Kestrel__Endpoints__Unsafe__Url"] = "http://0.0.0.0:5091";
         if (kind == "forwarded-override") start.Environment["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true";
-        if (kind == "render-operational") start.Environment["RENDER"] = "true";
+        if (kind == "vercel-operational") start.Environment["VERCEL"] = "1";
         if (kind.StartsWith("demo-", StringComparison.Ordinal))
         {
             start.Environment["FulfilDesk__Mode"] = "PortfolioDemo";

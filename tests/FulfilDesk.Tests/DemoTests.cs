@@ -26,15 +26,14 @@ public sealed class DemoFactory : WebApplicationFactory<Program>
 {
     private IHost? host;
     private string? dataPath;
-    public const string Host = "fulfildesk-test.onrender.com";
+    public const string Host = "fulfildesk-test.vercel.app";
     public ForbiddenDemoHttp Outbound { get; } = new();
     protected override IHost CreateHost(IHostBuilder builder)
     {
         builder.ConfigureHostConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["FulfilDesk:Mode"] = "PortfolioDemo", ["RENDER"] = "true",
-            ["RENDER_EXTERNAL_URL"] = "https://" + Host, ["PORT"] = "10000",
-            ["urls"] = "http://0.0.0.0:10000"
+            ["FulfilDesk:Mode"] = "PortfolioDemo", ["VERCEL"] = "1",
+            ["VERCEL_PROJECT_PRODUCTION_URL"] = Host, ["PORT"] = "10000"
         }));
         host = base.CreateHost(builder);
         dataPath = host.Services.GetRequiredService<DeskSettings>().DataPath;
@@ -258,7 +257,9 @@ public sealed class DemoTests
         await using var first = new DemoFactory();
         var oldPath = first.DatabasePath;
         var oldHash = SHA256.HashData(await Hash(first));
-        Assert.Contains("/.portfolio-demo/", oldPath);
+        var snapshotDirectory = Directory.GetParent(oldPath)!;
+        Assert.StartsWith("fulfildesk-portfolio-", snapshotDirectory.Name);
+        Assert.Equal(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), snapshotDirectory.Parent!.FullName);
         Assert.DoesNotContain(operational.DataPath, oldPath);
         await first.Stop();
         await using (var restarted = new DemoFactory())
@@ -284,10 +285,11 @@ public sealed class DemoTests
     [InlineData("FulfilDesk:DataDirectory", "App_Data")]
     [InlineData("FulfilDesk:NexaCartBaseUrl", "http://127.0.0.1:8080")]
     [InlineData("FulfilDesk:AccessToken", "FICTIONAL-CONFIG-MUST-BE-REJECTED")]
-    [InlineData("RENDER_EXTERNAL_URL", "http://wrong.onrender.com")]
-    [InlineData("RENDER_EXTERNAL_URL", "https://attacker.invalid")]
-    [InlineData("RENDER_EXTERNAL_URL", "https://valid.onrender.com/path")]
-    [InlineData("RENDER_EXTERNAL_URL", "https://user@valid.onrender.com")]
+    [InlineData("VERCEL_PROJECT_PRODUCTION_URL", "http://wrong.vercel.app")]
+    [InlineData("VERCEL_PROJECT_PRODUCTION_URL", "attacker.invalid")]
+    [InlineData("VERCEL_PROJECT_PRODUCTION_URL", "valid.vercel.app/path")]
+    [InlineData("VERCEL_PROJECT_PRODUCTION_URL", "user@valid.vercel.app")]
+    [InlineData("VERCEL_PROJECT_PRODUCTION_URL", "")]
     [InlineData("urls", "http://0.0.0.0:10000;http://127.0.0.1:5091")]
     [InlineData("PORT", "18012")]
     [InlineData("PORT", "0")]
@@ -295,8 +297,8 @@ public sealed class DemoTests
     {
         var values = new Dictionary<string, string?>
         {
-            ["FulfilDesk:Mode"] = "PortfolioDemo", ["RENDER"] = "true",
-            ["RENDER_EXTERNAL_URL"] = "https://valid.onrender.com"
+            ["FulfilDesk:Mode"] = "PortfolioDemo", ["VERCEL"] = "1",
+            ["VERCEL_PROJECT_PRODUCTION_URL"] = "valid.vercel.app"
         };
         values[key] = value;
         Assert.Throws<DeskException>(() => DemoHosting.Validate(new ConfigurationBuilder().AddInMemoryCollection(values).Build()));

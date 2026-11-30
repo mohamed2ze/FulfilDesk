@@ -10,13 +10,13 @@ dotnet test tests/FulfilDesk.Tests/FulfilDesk.Tests.csproj -c Release --no-build
 
 The test command targets the test project directly; `dotnet test FulfilDesk.slnx --no-build` does not apply `--no-build` correctly and is not used here.
 
-Run the dependency audit and check for pending EF model changes. The EF tool is declared in `.config/dotnet-tools.json`; restore it once per checkout.
+Run the dependency audit.
 
 ```bash
 dotnet list FulfilDesk.slnx package --vulnerable --include-transitive
-dotnet tool restore
-dotnet ef migrations has-pending-model-changes --project src/FulfilDesk.Web --configuration Release --no-build
 ```
+
+The test suite exercises fresh and upgraded SQLite schemas. The standalone EF CLI model-drift check requires `Microsoft.EntityFrameworkCore.Design` in the startup project. The current checkout uses the runtime EF provider for migrations.
 
 ## Acceptance checks
 

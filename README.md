@@ -8,6 +8,10 @@ FulfilDesk is an operational fulfillment workbench for one warehouse supervisor 
 
 NexaCart remains the system of record for order status, payment, inventory, and shipping. FulfilDesk only reads order data over loopback with a locally entered ADMIN token. Work and history persist in private SQLite. The app runs on .NET 10 Razor Pages, EF Core 10, and plain CSS and JavaScript.
 
+## Portfolio demo
+
+Explore a read-only board, order details, pick lists, and dispatch history with fictional staff and orders. Public hosting is pending. [Run the portfolio demo locally](docs/PORTFOLIO_DEMO.md#local-verification-and-preview) · [Verification results](docs/DEMO_VERIFICATION.md)
+
 ## Set up the workstation
 
 From the repository root on GNU/Linux, use the SDK pinned in [global.json](global.json):
@@ -53,7 +57,3 @@ The suite exercises real SQLite, source ownership at migration, transactional wo
 - [Integration contracts](docs/INTEGRATIONS.md) for order reads, directory import, print, and CSV handoff
 - [Architecture](docs/ARCHITECTURE.md) for persistence, concurrency, and local security
 - [Verification commands and acceptance checks](docs/VERIFICATION.md)
-
-## Optional read-only preview
-
-`PortfolioDemo` uses a separate fictional database for browsing without source accounts. Follow the preview guide to run it separately. [Portfolio preview](docs/PORTFOLIO_DEMO.md)

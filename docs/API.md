@@ -186,8 +186,8 @@ Located in `FulfilDesk.Web.Demo`. Fictional snapshots, not simulated source conn
 | --- | --- | --- |
 | `PortfolioDemo` | `CreateDatabase(contentRoot)` | Creates a fresh fictional SQLite snapshot in `.portfolio-demo/` with staff, orders, history, and a sample refresh attempt |
 | `PortfolioDemo` | `WorkDate`, `SnapshotUtc`, `SourceMarker`, `Classification`, `OrderId(number)` | Demo constants: work date `2026-11-13`, snapshot time, source URL marker, classification label, order-ID generator |
-| `DemoHosting` | `IsEnabled(configuration)` | `true` only when `FulfilDesk:Mode=PortfolioDemo`; rejects operational settings on Render |
-| `DemoHosting` | `Validate(configuration)` | Validates demo listener, port, and public origin (Render requires HTTPS `*.onrender.com`) |
+| `DemoHosting` | `IsEnabled(configuration)` | `true` only when `FulfilDesk:Mode=PortfolioDemo`. Requires demo mode on Vercel. |
+| `DemoHosting` | `Validate(configuration)` | Validates the demo listener, port, and public origin. On Vercel, uses the assigned `vercel.app` production hostname over HTTPS. |
 
 In demo mode, SQLite connections are read-only, all non-GET/HEAD requests are rejected with 405, tokens/uploads/mutations are disabled server-side, and storage regenerates on restart.
 

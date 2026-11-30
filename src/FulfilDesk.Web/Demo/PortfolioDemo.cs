@@ -14,9 +14,9 @@ public static class PortfolioDemo
     public const string SourceMarker = "portfolio-demo:v1";
     public static Guid OrderId(int number) => Guid.Parse($"d{number:0000000}-0000-4000-8000-{number:000000000000}");
 
-    public static async Task<string> CreateDatabase(string contentRoot)
+    public static async Task<string> CreateDatabase(string contentRoot, bool useTemporaryStorage)
     {
-        var directory = Storage.CreateDemoDirectory(contentRoot);
+        var directory = Storage.CreateDemoDirectory(contentRoot, useTemporaryStorage);
         var connection = new SqliteConnectionStringBuilder
         {
             DataSource = Path.Combine(directory, "fulfildesk.db"), Mode = SqliteOpenMode.ReadWrite,

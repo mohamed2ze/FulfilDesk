@@ -70,19 +70,25 @@ public static class Storage
         catch (SqliteException) { throw new DeskException(unknown); }
     }
 
-    public static string CreateDemoDirectory(string contentRoot)
+    public static string CreateDemoDirectory(string contentRoot, bool useTemporaryStorage = false)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(contentRoot));
         if (root != SolutionContentRoot() && root != Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))
             throw new DeskException("Demo content root must be the owned web project or the published application directory.");
-        var parent = Path.Combine(root, ".portfolio-demo");
-        for (var info = new DirectoryInfo(parent); info != null; info = info.Parent)
-            if (info.Exists && info.LinkTarget != null) throw new DeskException("Symlinked demo storage is not supported.");
-        Directory.CreateDirectory(parent);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var path = Path.Combine(parent, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(path);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        string path;
+        if (useTemporaryStorage)
+            path = Directory.CreateTempSubdirectory("fulfildesk-portfolio-").FullName;
+        else
+        {
+            var parent = Path.Combine(root, ".portfolio-demo");
+            for (var info = new DirectoryInfo(parent); info != null; info = info.Parent)
+                if (info.Exists && info.LinkTarget != null) throw new DeskException("Symlinked demo storage is not supported.");
+            Directory.CreateDirectory(parent);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            path = Path.Combine(parent, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
         // CreateNew guarantees that bootstrap cannot open or replace an existing database.
         using (File.Open(Path.Combine(path, "fulfildesk.db"), FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
         Protect(path);

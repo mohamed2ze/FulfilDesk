@@ -24,7 +24,7 @@ builder.WebHost.UseUrls(listener.GetLeftPart(UriPartial.Authority));
 builder.Services.Configure<KestrelServerOptions>(o => { o.AddServerHeader = false; o.Limits.MaxRequestBodySize = demo ? 0 : 6 * 1024 * 1024; });
 var source = demo ? new Uri("https://source-disabled.invalid/") :
     NetworkBoundary.BaseUrl(builder.Configuration["FulfilDesk:NexaCartBaseUrl"] ?? "http://127.0.0.1:8080");
-var data = demo ? await PortfolioDemo.CreateDatabase(builder.Environment.ContentRootPath) :
+var data = demo ? await PortfolioDemo.CreateDatabase(builder.Environment.ContentRootPath, DemoHosting.IsVercel(builder.Configuration)) :
     Storage.Resolve(builder.Environment.ContentRootPath, builder.Configuration["FulfilDesk:DataDirectory"] ?? "App_Data");
 var settings = new DeskSettings(source, listener, data, demo, endpoints.Origin);
 builder.Services.AddSingleton(settings);
@@ -124,7 +124,7 @@ app.Use(async (context, next) =>
     context.Response.Headers.XFrameOptions = "DENY";
     context.Response.Headers["Referrer-Policy"] = demo ? "no-referrer" : "same-origin";
     var expected = settings.Origin.GetLeftPart(UriPartial.Authority);
-    // Render terminates HTTPS and forwards HTTP privately. Never trust client-supplied
+    // Hosted ingress terminates HTTPS and forwards HTTP privately. Never trust client-supplied
     // X-Forwarded-* values or use them to select an origin. All demo links are relative.
     if (!string.Equals(context.Request.Host.Value, settings.Origin.Authority, StringComparison.OrdinalIgnoreCase) ||
         !demo && context.Request.Scheme != settings.Listener.Scheme)
