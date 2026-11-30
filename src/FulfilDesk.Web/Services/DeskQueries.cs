@@ -98,10 +98,11 @@ public sealed class DeskQueries(DeskDb db, ExportService exports)
             .OrderBy(x => x.Batch!.WorkDate == date ? 0 : x.Batch == null ? 1 : 2)
             .ThenBy(x => x.Id)
             .Take(25)
-            .Select(x => new BlockedOrderSummary(
-                x.Id, x.State, x.SourceStatus, x.Batch == null ? null : x.Batch.WorkDate, x.AssignedName,
-                db.SourceProblems.Where(p => p.OrderId == x.Id).Select(p => p.Reason).FirstOrDefault() ??
-                    x.BlockReason ?? "Assigned employee is unavailable for this work date."))
+            .GroupJoin(db.SourceProblems, x => x.Id, p => p.OrderId, (o, problems) => new { o, problems })
+            .SelectMany(x => x.problems.DefaultIfEmpty(), (x, sp) => new BlockedOrderSummary(
+                x.o.Id, x.o.State, x.o.SourceStatus, x.o.Batch == null ? null : x.o.Batch.WorkDate, x.o.AssignedName,
+                (sp == null ? x.o.BlockReason : sp.Reason ?? x.o.BlockReason) ??
+                    "Assigned employee is unavailable for this work date."))
             .ToArrayAsync(ct);
 
         var ev = employees.Where(x => x.IsCurrent || workloads.Contains(x.Id)).Select(e =>
@@ -214,9 +215,11 @@ public sealed class DeskQueries(DeskDb db, ExportService exports)
         var orderPage = Math.Clamp(filter.OrderPage, 1, orderPages);
         var orders = await orderQuery.OrderBy(x => x.Id)
             .Skip((orderPage - 1) * PageSize).Take(PageSize)
-            .Select(x => new HandoffOrder(x.Id, x.AssignedNumber, x.AssignedName, x.State, x.PackedAtUtc, x.SourceStatus,
-                x.SourceCheckedAtUtc, db.SourceProblems.Where(p => p.OrderId == x.Id).Select(p => p.Reason).FirstOrDefault() ?? x.BlockReason,
-                qualifying.Any(q => q.Id == x.Id)))
+            .GroupJoin(db.SourceProblems, x => x.Id, p => p.OrderId, (o, problems) => new { o, problems })
+            .SelectMany(x => x.problems.DefaultIfEmpty(), (x, sp) => new HandoffOrder(
+                x.o.Id, x.o.AssignedNumber, x.o.AssignedName, x.o.State, x.o.PackedAtUtc, x.o.SourceStatus,
+                x.o.SourceCheckedAtUtc, sp == null ? x.o.BlockReason : sp.Reason,
+                qualifying.Any(q => q.Id == x.o.Id)))
             .ToArrayAsync(ct);
 
         var eventQuery = db.Activities.AsNoTracking();
@@ -272,11 +275,16 @@ public sealed class DeskQueries(DeskDb db, ExportService exports)
     private IQueryable<Availability> AvailableOn(DateOnly date) => db.Availability.AsNoTracking()
         .Where(x => x.WorkDate == date && x.Available && x.Employee.IsCurrent && x.Employee.Status == "Active");
 
-    private IQueryable<OrderView> Views(IQueryable<OrderWork> orders) => orders.AsNoTracking()
-        .Select(o => new OrderView(o.Id, o.Version, o.SourceStatus,
-            db.SourceProblems.Where(p => p.OrderId == o.Id).Select(p => p.Reason).FirstOrDefault() ?? o.BlockReason,
-            o.SourceCheckedAtUtc, o.State, o.EmployeeId, o.AssignedNumber, o.AssignedName, o.Batch == null ? null : o.Batch.WorkDate,
-            o.PackedAtUtc, o.Lines.OrderBy(x => x.Sku).Select(x => new LineView(x.Id, x.Sku, x.Name, x.Quantity, x.IsChecked)).ToArray()));
+    private IQueryable<OrderView> Views(IQueryable<OrderWork> orders) =>
+        orders.AsNoTracking()
+            .Include(x => x.Lines)
+            .GroupJoin(db.SourceProblems.AsNoTracking(), o => o.Id, sp => sp.OrderId, (o, problems) => new { o, problems })
+            .SelectMany(x => x.problems.DefaultIfEmpty(), (x, sp) => new OrderView(
+                x.o.Id, x.o.Version, x.o.SourceStatus,
+                sp == null ? x.o.BlockReason : sp.Reason,
+                x.o.SourceCheckedAtUtc, x.o.State, x.o.EmployeeId, x.o.AssignedNumber, x.o.AssignedName,
+                x.o.Batch == null ? null : x.o.Batch.WorkDate,
+                x.o.PackedAtUtc, x.o.Lines.OrderBy(l => l.Sku).Select(l => new LineView(l.Id, l.Sku, l.Name, l.Quantity, l.IsChecked)).ToArray()));
 
     private static string? NormalizeTerm(string? value)
     {
