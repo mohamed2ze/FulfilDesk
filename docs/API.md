@@ -133,7 +133,7 @@ Located in `FulfilDesk.Web.Data`:
 
 ### Storage
 
-Static path and ownership guards. `Resolve(contentRoot, relative)` validates that operational storage lives under the web content root, outside `wwwroot`, without symlinks, and sets private Unix permissions. `RequireSourceOwnership(path, source)` verifies the database's marker matches the configured source URL over a read-only connection before migrations run. `CreateDemoDirectory(contentRoot)` creates a fresh isolated `.portfolio-demo/` database. `Protect(path)` sets private file permissions.
+Static path and ownership guards. `Resolve(contentRoot, relative)` validates that operational storage lives under the web content root, outside `wwwroot`, without symlinks, and sets private Unix permissions. `RequireSourceOwnership(path, source)` verifies the database's marker matches the configured source URL over a read-only connection before migrations run. `CreateDemoDirectory(contentRoot, useTemporaryStorage)` creates a fresh SQLite file in `.portfolio-demo/` or a private temporary directory. `Protect(path)` sets private file permissions.
 
 ### DeskDb
 
@@ -184,7 +184,7 @@ Located in `FulfilDesk.Web.Demo`. Fictional snapshots, not simulated source conn
 
 | Type | Member | Purpose |
 | --- | --- | --- |
-| `PortfolioDemo` | `CreateDatabase(contentRoot)` | Creates a fresh fictional SQLite snapshot in `.portfolio-demo/` with staff, orders, history, and a sample refresh attempt |
+| `PortfolioDemo` | `CreateDatabase(contentRoot, useTemporaryStorage)` | Creates a fresh fictional SQLite snapshot with staff, orders, history, and a sample refresh attempt |
 | `PortfolioDemo` | `WorkDate`, `SnapshotUtc`, `SourceMarker`, `Classification`, `OrderId(number)` | Demo constants: work date `2026-11-13`, snapshot time, source URL marker, classification label, order-ID generator |
 | `DemoHosting` | `IsEnabled(configuration)` | `true` only when `FulfilDesk:Mode=PortfolioDemo`. Requires demo mode on Vercel. |
 | `DemoHosting` | `Validate(configuration)` | Validates the demo listener, port, and public origin. On Vercel, uses the assigned `vercel.app` production hostname over HTTPS. |

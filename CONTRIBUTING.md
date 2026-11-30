@@ -23,7 +23,7 @@ dotnet restore FulfilDesk.slnx --locked-mode
 # Build Release (zero warnings is required; TreatWarningsAsErrors is enabled)
 dotnet build FulfilDesk.slnx -c Release --no-restore
 
-# Full test suite (real SQLite, fictional HTTP doubles; 165 tests)
+# Full test suite (real SQLite, fictional HTTP doubles)
 dotnet test tests/FulfilDesk.Tests/FulfilDesk.Tests.csproj -c Release --no-build
 
 # Dependency audit (no known vulnerable direct or transitive packages)

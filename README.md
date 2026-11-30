@@ -10,7 +10,7 @@ NexaCart remains the system of record for order status, payment, inventory, and 
 
 ## Portfolio demo
 
-Explore a read-only board, order details, pick lists, and dispatch history with fictional staff and orders. Public hosting is pending. [Run the portfolio demo locally](docs/PORTFOLIO_DEMO.md#local-verification-and-preview) · [Verification results](docs/DEMO_VERIFICATION.md)
+Explore a read-only board, order details, pick lists, and dispatch history with fictional staff and orders. [Open the live demo](https://fulfildesk-demo.vercel.app). [Run the portfolio demo locally](docs/PORTFOLIO_DEMO.md#local-verification-and-preview) · [Verification results](docs/DEMO_VERIFICATION.md)
 
 ## Set up the workstation
 
