@@ -1,5 +1,13 @@
 # Operational verification results
 
+## December 3, 2026
+
+The interface refresh passed the locked Release build with zero warnings or errors and all **167 tests** with no skips. NuGet reported no known vulnerable packages, and the published local portfolio demo passed all **54 HTTP smoke checks**.
+
+- Chromium exercised roster import, availability, batch assignment, picking, packing, blocked orders, and CSV handoff against isolated SQLite and a fictional loopback source. The source received 24 GET requests.
+- The board fit desktop and phone viewports from 320 to 1440 px. The desktop and mobile demo flows covered search, order navigation, print controls, and the labelled CSV download. Keyboard checks covered the skip link and horizontal table scrolling. Axe reported zero violations on the audited screens.
+- Chromium printed the single sample order to one PDF page and the six-order shift to six pages, including four hold notices. Physical print and authenticated source checks remain pending.
+
 ## November 28, 2026
 
 The locked Release build and all **165 xUnit tests** passed on .NET SDK 10.0.115 and ASP.NET/.NET runtime 10.0.15. The build produced zero warnings and errors. The test run recorded zero failures and skips. NuGet reported no known vulnerable direct or transitive packages in either project. EF reported no pending model changes. [Verification commands](VERIFICATION.md)

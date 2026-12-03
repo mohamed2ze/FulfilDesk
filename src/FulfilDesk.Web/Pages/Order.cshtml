@@ -1,23 +1,40 @@
 @page "{id:guid}"
 @model OrderModel
 @{ ViewData["Title"] = "Order work"; var o = Model.Work; var checkedLines = o.Lines.Count(x => x.Checked); }
-<div class="page-heading"><div><p><a asp-page="/Index" asp-route-Date="@((o.WorkDate ?? Model.Destination).ToString("yyyy-MM-dd"))">← Back to board</a></p><h1>Order work</h1><p class="subtitle"><code>@o.Id</code></p></div><a class="button secondary" asp-page="/Print" asp-route-id="@o.Id">Printable pick list ↗</a></div>
+<a class="back-link" asp-page="/Index" asp-route-Date="@((o.WorkDate ?? Model.Destination).ToString("yyyy-MM-dd"))">← Daily board</a>
+<div class="page-heading">
+    <div><h1>Order work</h1><p class="subtitle"><code>@o.Id</code></p></div>
+    <a class="button secondary" asp-page="/Print" asp-route-id="@o.Id">Printable pick list <span aria-hidden="true">↗</span></a>
+</div>
 <partial name="_Validation" model="ViewData.ModelState" />
-<div class="status-strip panel"><div><small>LOCAL PROGRESS</small><strong>@o.State</strong></div><div><small>@(Desk.IsDemo ? "SAMPLE SOURCE STATUS" : "NEXACART SOURCE STATUS")</small><strong>@o.SourceStatus</strong></div><div><small>@(Desk.IsDemo ? "FICTIONAL CHECK TIME (UTC)" : "LAST DETAIL CHECK (UTC)")</small><strong class="timestamp">@o.CheckedAtUtc.ToString("u")</strong></div></div>
+<dl class="status-strip panel">
+    <div><dt>Local progress</dt><dd><span class="pill local-@o.State.ToString().ToLowerInvariant()">@o.State</span></dd></div>
+    <div><dt>@(Desk.IsDemo ? "Sample source status" : "NexaCart source status")</dt><dd><span class="pill source-status">@o.SourceStatus</span></dd></div>
+    <div><dt>@(Desk.IsDemo ? "Fictional check time (UTC)" : "Last detail check (UTC)")</dt><dd><time datetime="@o.CheckedAtUtc.ToString("O")">@o.CheckedAtUtc.ToString("u")</time></dd></div>
+</dl>
 @if (o.Blocked != null) { <p class="notice warning">@o.Blocked</p> }
-@if (o.State != LocalState.Unassigned && o.State != LocalState.Packed && !Model.OwnerEligible) { <p class="notice warning">@(Desk.IsDemo ? "This example retains an assignment whose sample owner is not eligible/available. Operational mode blocks progress until resolved; demo editing is disabled." : "Assigned employee is not currently eligible/available for this work date. Restore manual availability or reassign unfinished work; progress is retained.")</p> }
-@if (o.State == LocalState.Packed) { <p class="notice success"><strong>Packed in FulfilDesk; NexaCart unchanged.</strong> Completed @o.PackedAtUtc?.ToString("u"). No repeat packing or reopening. This does not mean shipped or paid.</p> }
-<div class="two-column"><section class="panel"><div class="section-heading"><h2>Pick list · @o.Units units</h2></div>
+@if (o.State != LocalState.Unassigned && o.State != LocalState.Packed && !Model.OwnerEligible) { <p class="notice warning">@(Desk.IsDemo ? "The recorded owner is unavailable for this work date." : "The recorded owner is ineligible or unavailable for this date. Restore availability or reassign the order to resume work.")</p> }
+@if (o.State == LocalState.Packed) { <p class="notice success"><strong>Packed in FulfilDesk; NexaCart unchanged.</strong> Completed @o.PackedAtUtc?.ToString("u").</p> }
+<div class="two-column"><section class="panel"><div class="section-heading"><h2 id="pick-list-heading">Pick list</h2><span class="section-count">@o.Units units</span></div>
 @if (o.Lines.Length > 0) {
     <div class="pick-progress">
         <label for="pick-progress">@checkedLines of @o.Lines.Length lines checked</label>
         <progress id="pick-progress" value="@checkedLines" max="@o.Lines.Length"></progress>
     </div>
-}<p>Each check confirms the <strong>whole required quantity</strong>, not one unit. @(Desk.IsDemo ? "These checks are fictional and cannot be changed." : "A fresh detail GET validates every mutation.")</p>
+}<p class="muted">Each check confirms the full required quantity for that line.</p>
 @if (!Desk.IsDemo && o.State == LocalState.Assigned) { <form method="post" asp-page-handler="Start"><input type="hidden" name="version" value="@o.Version" /><button disabled="@(!o.SourceEligible || !Model.OwnerEligible)" data-busy="Checking source…">Start picking</button></form> }
-<div class="table-wrap"><table class="pick-table"><thead><tr><th>Check</th><th>SKU / product</th><th>Required quantity</th></tr></thead><tbody>@foreach (var l in o.Lines) { <tr><td>
+<div class="table-wrap" role="region" aria-labelledby="pick-list-heading" tabindex="0"><table class="pick-table"><thead><tr><th scope="col">Check</th><th scope="col">SKU / product</th><th scope="col">Required quantity</th></tr></thead><tbody>@foreach (var l in o.Lines) { <tr><td>
 @if (Desk.IsDemo) { <span class="pick-check @(l.Checked ? "checked" : "")">@(l.Checked ? "✓ Checked" : "○ Unchecked")</span> }
-else { <form method="post" asp-page-handler="Check"><input type="hidden" name="version" value="@o.Version" /><input type="hidden" name="lineId" value="@l.Id" /><input type="hidden" name="isChecked" value="@((!l.Checked).ToString().ToLowerInvariant())" /><button class="pick-check @(l.Checked ? "checked" : "")" aria-label="@(l.Checked ? "Uncheck" : "Confirm full quantity for") @l.Sku" disabled="@(o.State != LocalState.Picking || !o.SourceEligible || !Model.OwnerEligible)">@(l.Checked ? "✓ Checked" : "○ Check")</button></form> }
+else {
+    <form method="post" asp-page-handler="Check">
+        <input type="hidden" name="version" value="@o.Version" />
+        <input type="hidden" name="lineId" value="@l.Id" />
+        <input type="hidden" name="isChecked" value="@((!l.Checked).ToString().ToLowerInvariant())" />
+        <button class="pick-check @(l.Checked ? "checked" : "")" aria-label="@(l.Checked ? $"Checked, uncheck {l.Sku}" : $"Check full quantity for {l.Sku}")" disabled="@(o.State != LocalState.Picking || !o.SourceEligible || !Model.OwnerEligible)">
+            <span aria-hidden="true">@(l.Checked ? "✓" : "○")</span> @(l.Checked ? "Checked" : "Check")
+        </button>
+    </form>
+}
 </td><td><code>@l.Sku</code><strong class="block">@l.Name</strong></td><td class="quantity">@l.Quantity</td></tr> }</tbody></table></div>
 @if (!Desk.IsDemo && o.State == LocalState.Picking && o.SourceEligible && Model.OwnerEligible && checkedLines < o.Lines.Length) {
     <form method="post" asp-page-handler="CheckAll" class="check-all">
@@ -27,15 +44,13 @@ else { <form method="post" asp-page-handler="Check"><input type="hidden" name="v
     </form>
 }
 @if (!Desk.IsDemo && o.State != LocalState.Packed) { <form method="post" asp-page-handler="Pack" class="pack-action"><input type="hidden" name="version" value="@o.Version" /><p class="caption">Packing requires every check, an eligible owner and a fresh, unchanged source detail. NexaCart can change immediately after a GET.</p><button disabled="@(o.State != LocalState.Picking || !o.SourceEligible || !Model.OwnerEligible || o.Lines.Any(x => !x.Checked))" data-busy="Verifying before packing…">Complete local packing</button></form> }
-</section><aside class="panel" id="resolution"><h2>Ownership and source checks</h2><h3>@(o.EmployeeName ?? "Not assigned")</h3><p>@o.EmployeeNumber <span class="muted">· @(o.WorkDate?.ToString("yyyy-MM-dd") ?? "No work date")</span></p>
-@if (Desk.IsDemo) {
-<p class="notice">Read-only example. Operational mode supports assignment, reasoned reassignment, full-quantity checks and packing with fresh source validation. This demo cannot perform those actions.</p>
-} else if (o.State != LocalState.Packed) {
+</section><aside class="panel" id="resolution"><h2>Ownership</h2><h3>@(o.EmployeeName ?? "Not assigned")</h3><p class="muted">@(o.WorkDate is { } workDate ? $"{o.EmployeeNumber} · {workDate:yyyy-MM-dd}" : "No work date")</p>
+@if (!Desk.IsDemo && o.State != LocalState.Packed) {
 <h3>@(o.State == LocalState.Unassigned ? "Assign this order" : "Reassign or move unfinished work")</h3><p class="caption">Checked items carry over; moving work never restarts picking. A reason is required after initial assignment.</p>
 <form method="get"><input type="hidden" name="id" value="@o.Id" /><label for="destination-date">Destination work date</label><div class="inline"><input id="destination-date" type="date" name="destination" value="@Model.Destination.ToString("yyyy-MM-dd")" required /><button class="secondary small">Show team</button></div></form>
 <form method="post" asp-page-handler="Assign"><input type="hidden" name="version" value="@o.Version" /><input type="hidden" name="destination" value="@Model.Destination.ToString("yyyy-MM-dd")" /><label for="employee">Available owner for @Model.Destination</label><select id="employee" name="employeeId" required><option value="">Choose owner</option>@foreach (var e in Model.Employees) { <option value="@e.Id">@e.Name (@e.Number)</option> }</select><label for="reason">Reason @(o.State == LocalState.Unassigned ? "(optional for first assignment)" : "(required)")</label><textarea id="reason" name="reason" maxlength="500" required="@(o.State != LocalState.Unassigned)"></textarea><button disabled="@(!o.SourceEligible)">@(o.State == LocalState.Unassigned ? "Assign" : "Save ownership / date change")</button></form>
 <p class="caption">No eligible owner? Set manual availability on the <a asp-page="/Index" asp-route-Date="@Model.Destination.ToString("yyyy-MM-dd")">destination board</a>.</p>
-} else { <p>Historical owner names are retained even if a later directory import changes the roster.</p> }
+}
 @if (!Desk.IsDemo) {
     <div class="resolution-actions">
         @if (Model.Connected) {

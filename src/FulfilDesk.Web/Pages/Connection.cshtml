@@ -2,9 +2,22 @@
 @model ConnectionModel
 @{ ViewData["Title"] = Desk.IsDemo ? "Integration design" : "Connection"; }
 @if (Desk.IsDemo) {
-<div class="page-heading"><div><h1>Integration design</h1><p class="subtitle">How operational mode reads orders and imports staff.</p></div><span class="pill">No source connections</span></div>
-<div class="two-column"><section class="panel"><h2>Operational integration contracts</h2><dl><dt>NexaCart</dt><dd>A narrow GET-only admin order adapter, loopback destination checks, bounded pagination and fresh detail validation before workflow changes. No source writebacks.</dd><dt>Emplyo</dt><dd>Manual full-directory CSV import with strict parsing, session-bound preview and atomic confirmation. No employee login or live availability API.</dd><dt>Local workflow</dt><dd>Manual dated availability, lifetime assignment uniqueness, concurrency checks, validated picking, local packing and a safe historical handoff.</dd></dl></section>
-<aside class="panel soft"><h2>How this public demo is isolated</h2><p>ASP.NET Core 10 Razor Pages + EF Core + SQLite. A fresh, fictional database is created at startup and opened read-only for browsing. The operational database path is never used.</p><p>All non-GET/HEAD requests are rejected before form processing. Token entry, CSV uploads, refresh and mutations are disabled in services as well as the interface. No source system is contacted.</p><p class="notice warning">Sample timestamps are authored, not live verification. The sample work date is @PortfolioDemo.WorkDate.ToString("yyyy-MM-dd"). Data regenerates on restart; hosting storage is ephemeral.</p></aside></div>
+<div class="page-heading"><h1>Integration design</h1></div>
+<div class="two-column">
+    <section class="panel">
+        <h2>Operational workspace</h2>
+        <dl class="diagnostic-list">
+            <dt>NexaCart</dt><dd>FulfilDesk reads order snapshots over loopback and rechecks the source order before every change to picking or packing.</dd>
+            <dt>Emplyo</dt><dd>The supervisor uploads the full employee directory, reviews the changes, then sets availability for each work date.</dd>
+            <dt>FulfilDesk</dt><dd>Assignments, quantity checks, packing, and handoff history live in the local SQLite workspace.</dd>
+        </dl>
+    </section>
+    <aside class="panel soft">
+        <h2>Portfolio demo</h2>
+        <p>The demo serves a fictional SQLite database in read-only mode. Orders, staff, and timestamps are recreated at startup.</p>
+        <a class="rail-link" asp-page="/Index" asp-route-Date="@PortfolioDemo.WorkDate.ToString("yyyy-MM-dd")">Open sample work date <span aria-hidden="true">→</span></a>
+    </aside>
+</div>
 } else {
 var diagnostics = Model.Diagnostics!;
 <div class="page-heading">

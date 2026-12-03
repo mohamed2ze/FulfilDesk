@@ -42,11 +42,11 @@ Full daily workflow, diagnostics, backup, and troubleshooting: [Operational guid
 
 ## Operational workspace
 
-The screenshots use operational mode with isolated SQLite, a fictional roster, and a labelled loopback HTTP fixture.
+The Daily board puts unassigned orders and pick progress beside blocked work and team availability. On smaller screens, use the shortcuts to jump to blocked work or the team.
 
 ![Operational daily board with blocked order triage, assignment and work queues, and team availability](docs/images/operational-board.png)
 
-[View an in-progress pick list with quantity confirmation and ownership controls](docs/images/operational-picking.png)
+Both screenshots use isolated SQLite, a fictional roster, and a loopback HTTP test fixture. [View an in-progress pick list with quantity confirmation and ownership controls](docs/images/operational-picking.png)
 
 ## Engineering and verification
 

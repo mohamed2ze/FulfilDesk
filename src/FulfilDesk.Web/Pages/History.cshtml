@@ -2,23 +2,24 @@
 @model HistoryModel
 @{ ViewData["Title"] = "Handoff & history"; var records = Model.Records; }
 <div class="page-heading">
-    <div><h1>Handoff &amp; history</h1><p class="subtitle">Export packed orders and review recorded activity.</p></div>
+    <h1>Handoff &amp; history</h1>
     <a asp-page="/Index" asp-route-Date="@Model.DateValue">← Back to board</a>
 </div>
 <partial name="_Validation" model="ViewData.ModelState" />
 
 <section class="panel">
-    <div class="section-heading"><h2>Dispatch handoff</h2><span class="pill"><strong>@records.QualifyingCount</strong> qualifying packed orders</span></div>
-    <form method="get" class="inline">
-        <label for="history-date">Work date (@(Desk.IsDemo ? "sample date" : "UTC today by default"))</label>
-        <input type="date" name="Date" id="history-date" value="@Model.DateValue" required /><button class="secondary">Show date</button>
-    </form>
-    <div class="notice warning"><strong>Stale / unverified historical snapshot — not shipping authorization.</strong>
-        @(Desk.IsDemo ? "This sample export contains fictional records and fictional source-check times. Not for real dispatch." : "Export covers the full work date and uses last-known source checks. Confirm current dispatch decisions in NexaCart.")
+    <div class="section-heading"><h2>Dispatch handoff</h2><span class="section-count"><strong>@records.QualifyingCount</strong> qualifying packed orders</span></div>
+    <div class="section-heading handoff-controls">
+        <form method="get" class="inline">
+            <label for="history-date">Work date <span class="sr-only">(@(Desk.IsDemo ? "sample date" : "UTC today by default"))</span></label>
+            <input type="date" name="Date" id="history-date" value="@Model.DateValue" required /><button class="secondary">Show date</button>
+        </form>
+        @if (Desk.IsDemo) {
+            <a class="button" asp-page-handler="Sample" asp-route-Date="@Model.DateValue">Download fictional sample CSV</a>
+        }
     </div>
-    @if (Desk.IsDemo) {
-        <a class="button" asp-page-handler="Sample" asp-route-Date="@Model.DateValue">Download fictional sample CSV</a>
-    } else {
+    @if (!Desk.IsDemo) {
+        <p class="notice warning">The CSV uses the last saved source checks for the full work date. Verify current dispatch eligibility in NexaCart before shipping.</p>
         <form method="post" asp-page-handler="Export" asp-all-route-data="@Model.Routes(records.OrderPage, records.EventPage)" data-download>
             <label class="check-label"><input type="checkbox" name="acknowledge" value="true" required /> I understand this CSV is a last-known historical snapshot, not shipping authorization.</label>
             <button>Download handoff CSV</button>
@@ -28,7 +29,7 @@
 
 <section id="work-records" class="panel">
     <div class="section-heading">
-        <h2>Work records · @Model.DateValue</h2>
+        <h2 id="work-records-heading">Work records <span class="section-count">@Model.DateValue</span></h2>
         @if (Model.Filter.HasOrderFilter) {
             <a asp-page="/History" asp-all-route-data="@Model.Routes(1, records.EventPage, includeOrders: false)" asp-fragment="work-records">Clear record filters</a>
         }
@@ -45,7 +46,7 @@
     @if (records.Orders.Length == 0) {
         <p class="empty">@(records.TotalDateOrders == 0 ? "No assigned work on this date." : "No work records match these filters.")</p>
     } else {
-        <div class="table-wrap"><table class="dense-table">
+        <div class="table-wrap" role="region" aria-labelledby="work-records-heading" tabindex="0"><table class="dense-table">
             <thead><tr><th scope="col">Order / owner</th><th scope="col">Local progress</th><th scope="col">Source status</th><th scope="col">Source checked UTC</th><th scope="col">Export eligibility</th></tr></thead>
             <tbody>@foreach (var o in records.Orders) {
                 <tr><td><a asp-page="/Order" asp-route-id="@o.Id"><code>@o.Id</code></a><small class="block">@o.EmployeeNumber · @o.EmployeeName</small></td>

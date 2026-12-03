@@ -1,9 +1,9 @@
 @page "/Print/Shift"
 @model ShiftPrintModel
 @{ ViewData["Title"] = "Shift pick lists"; }
+<a class="back-link no-print" asp-page="/Index" asp-route-Date="@Model.DateValue">← Daily board</a>
 <div class="page-heading no-print">
-    <div><p><a asp-page="/Index" asp-route-Date="@Model.DateValue">← Back to board</a></p><h1>Shift pick lists</h1>
-    <p class="subtitle">Assigned and in-progress orders for one work date.</p></div>
+    <h1>Shift pick lists</h1>
     @if (Model.Shift.Orders.Length > 0) { <button type="button" data-print>Print shift pick lists</button> }
 </div>
 <section class="panel no-print" aria-label="Pick list filters">

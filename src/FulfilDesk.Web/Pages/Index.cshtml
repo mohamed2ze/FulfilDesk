@@ -7,193 +7,222 @@
     var owners = board.Employees.Where(e => e.Eligible && e.Available).ToArray();
     var canBatch = !Desk.IsDemo && Model.Connected && owners.Length > 0 && board.Backlog.Any(o => o.SourceEligible);
 }
-<div class="page-heading">
-    <div><h1>Daily board</h1><p class="subtitle">Assign orders, track picking, and prepare the dispatch handoff.</p></div>
-    <div class="inline"><a href="#team">Team availability ↓</a><a class="button secondary" asp-page="/History" asp-route-Date="@Model.DateValue">Dispatch handoff</a></div>
-</div>
-<partial name="_Validation" model="ViewData.ModelState" />
-@if (Model.Confirmation is { } confirmation) { <p class="notice success" role="status">@confirmation</p> }
-<div class="toolbar panel">
-    <form method="get" class="inline">
-        <label for="work-date">Work date <span class="muted">(@(Desk.IsDemo ? "sample date" : "UTC today by default"))</span></label>
-        <input id="work-date" name="Date" type="date" value="@Model.DateValue" required />
-        <button class="secondary">Open date</button>
-    </form>
-    <span class="pill">@(board.BatchOpen ? "Batch open" : "Batch unopened")</span>
-    @if (!Desk.IsDemo && !board.BatchOpen) {
-        <form method="post" asp-page-handler="Open" asp-all-route-data="routes"><button class="secondary">Create daily batch</button></form>
-    }
-</div>
-<div class="stats">
-    <div><span>Unassigned orders</span><strong>@board.TotalBacklog</strong></div>
-    <div><span>Available team</span><strong>@owners.Length</strong></div>
-    <div><span>Assigned for date</span><strong>@board.TotalAssigned</strong><small>@board.TotalAssignedUnits units</small></div>
-    <div><span>Packed locally</span><strong>@board.TotalPacked</strong></div>
-</div>
-
-@if (board.TotalBlockedCount > 0) {
-    <section class="panel triage" aria-labelledby="triage-heading">
-        <div class="section-heading">
-            <div><h2 id="triage-heading">Blocked work <span class="pill blocked">@board.TotalBlockedCount</span></h2>
-            <p class="muted">Source issues across dates and unavailable owners for @Model.DateValue.</p></div>
-            @if (!Model.BlockedOnly) {
-                <a asp-page="/Index" asp-route-Date="@Model.DateValue" asp-route-BlockedOnly="true" asp-fragment="orders">Filter board to blocked</a>
+<div class="page-heading board-heading">
+    <div>
+        <h1>Daily board</h1>
+        <div class="board-date">
+            <form method="get" class="inline">
+                <label for="work-date">Work date <span class="sr-only">(@(Desk.IsDemo ? "sample date" : "UTC today by default"))</span></label>
+                <input id="work-date" name="Date" type="date" value="@Model.DateValue" required />
+                <button class="secondary">Open date</button>
+            </form>
+            @if (!Desk.IsDemo) {
+                @if (board.BatchOpen) { <span class="batch-status">Batch open</span> }
+                else { <form method="post" asp-page-handler="Open" asp-all-route-data="routes"><button class="secondary">Create daily batch</button></form> }
             }
         </div>
-        <ul class="triage-list">
-        @foreach (var order in board.BlockedOrders) {
-            <li>
-                <div><a asp-page="/Order" asp-route-id="@order.Id" asp-route-destination="@(order.WorkDate?.ToString("yyyy-MM-dd") ?? Model.DateValue)" asp-fragment="resolution" title="@order.Id">Resolve <code>@order.Id.ToString()[..8]</code></a>
-                <small class="block">@order.State · @(order.WorkDate?.ToString("yyyy-MM-dd") ?? "Backlog") @order.EmployeeName</small></div>
-                <span>@order.Reason</span>
-            </li>
-        }
-        </ul>
-        @if (board.TotalBlockedCount > board.BlockedOrders.Length) { <p class="caption">Showing @board.BlockedOrders.Length of @board.TotalBlockedCount. Open each work date to filter its assigned orders.</p> }
-    </section>
-}
-
-<section id="orders" class="panel" aria-labelledby="orders-heading">
-    <div class="section-heading">
-        <div><h2 id="orders-heading">Find orders</h2><p class="muted">Search the backlog and assigned work for this date.</p></div>
-        @if (Model.Filter.HasAny) { <a asp-page="/Index" asp-route-Date="@Model.DateValue" asp-fragment="orders">Clear filters</a> }
     </div>
-    <form method="get" asp-fragment="orders" class="filter-grid">
-        <input type="hidden" name="Date" value="@Model.DateValue" />
-        <div><label asp-for="Search">Order ID, SKU, or product</label><input asp-for="Search" type="search" maxlength="100" /></div>
-        <div><label asp-for="SourceStatus">Source status</label><select asp-for="SourceStatus">
-            <option value="">All source statuses</option>
-            @foreach (var status in Rules.SourceStatuses.Order()) { <option value="@status">@status</option> }
-            <option value="UNAVAILABLE">UNAVAILABLE</option>
-        </select></div>
-        <div><label asp-for="LocalState">Local progress</label><select asp-for="LocalState">
-            <option value="">All local states</option>
-            @foreach (var state in Enum.GetNames<LocalState>()) { <option value="@state">@state</option> }
-        </select></div>
-        <div><label asp-for="Owner">Assigned employee</label><select asp-for="Owner"><option value="">Any employee</option>
-            @foreach (var e in board.Employees.Where(e => e.Orders > 0)) { <option value="@e.Id">@e.Name (@e.Number)</option> }
-        </select></div>
-        <label class="check-label compact"><input type="checkbox" name="BlockedOnly" value="true" checked="@Model.BlockedOnly" /> Blocked only</label>
-        <button class="secondary">Apply filters</button>
-    </form>
-</section>
-
-<section class="panel" aria-labelledby="backlog-heading">
-    <div class="section-heading">
-        <div><h2 id="backlog-heading">Unassigned orders <span class="pill">@board.FilteredBacklog / @board.TotalBacklog</span></h2>
-        <p class="muted">@(Desk.IsDemo ? "Fictional source snapshot" : "Last complete refresh") · @(board.LastRefreshUtc?.ToString("u") ?? "never")</p></div>
+    <div class="inline">
+        <a class="button secondary" asp-page="/History" asp-route-Date="@Model.DateValue">Dispatch handoff <span aria-hidden="true">↗</span></a>
         @if (!Desk.IsDemo) {
             @if (Model.Connected) {
                 <form method="post" asp-page-handler="Refresh" asp-all-route-data="routes"><button data-busy="Checking source…">Refresh NexaCart</button></form>
-            } else { <a class="button secondary" asp-page="/Connection">Connect NexaCart</a> }
+            } else { <a class="button" asp-page="/Connection">Connect NexaCart</a> }
         }
     </div>
-    @if (board.LastAttempt is { Success: false } attempt) { <p class="notice warning">Last refresh failed at @attempt.AtUtc.ToString("u"). @attempt.Message The last complete snapshot is retained.</p> }
-    @if (board.Backlog.Length == 0) {
-        <p class="empty">@(Model.Filter.HasAny ? "No unassigned orders match these filters." : board.LastRefreshUtc == null ? "Connect and refresh NexaCart to load the backlog." : "No saved unassigned orders.")</p>
-    } else {
-        @if (canBatch) {
-            <form id="batch-assign" method="post" asp-page-handler="BatchAssign" asp-all-route-data="routes" class="inline batch-toolbar">
-                <label for="batch-owner">Assign selected for @Model.DateValue</label>
-                <select id="batch-owner" name="employeeId" required><option value="">Choose available owner</option>
-                    @foreach (var e in owners) { <option value="@e.Id">@e.Name (@e.Number)</option> }
-                </select>
-                <button data-busy="Validating selected orders…">Assign selected</button>
-                <output id="batch-count" aria-live="polite"></output>
+</div>
+<partial name="_Validation" model="ViewData.ModelState" />
+@if (Model.Confirmation is { } confirmation) { <p class="notice success" role="status">@confirmation</p> }
+@if (board.LastAttempt is { Success: false } attempt) { <p class="notice warning">Last refresh failed at @attempt.AtUtc.ToString("u"). @attempt.Message The last complete snapshot is retained.</p> }
+
+<dl class="stats">
+    <div><dt>Unassigned orders</dt><dd><strong>@board.TotalBacklog</strong></dd></div>
+    <div><dt>Assigned for date</dt><dd><strong>@board.TotalAssigned</strong><small>@board.TotalAssignedUnits units</small></dd></div>
+    <div><dt>Packed locally</dt><dd><strong>@board.TotalPacked</strong></dd></div>
+    <div><dt><a href="#team">Available team <span aria-hidden="true">↓</span></a></dt><dd><strong>@owners.Length</strong></dd></div>
+</dl>
+
+<div class="board-grid">
+    <div class="board-queues">
+        @if (board.TotalBlockedCount > 0) {
+            <a class="blocked-jump" href="#blocked-work">Blocked work (@board.TotalBlockedCount) <span aria-hidden="true">↓</span></a>
+        }
+        <section id="orders" class="panel board-filters" aria-labelledby="orders-heading">
+            <div class="section-heading">
+                <h2 id="orders-heading">Find orders</h2>
+                @if (Model.Filter.HasAny) { <a asp-page="/Index" asp-route-Date="@Model.DateValue" asp-fragment="orders">Clear filters</a> }
+            </div>
+            <form method="get" asp-fragment="orders" class="filter-grid">
+                <input type="hidden" name="Date" value="@Model.DateValue" />
+                <div class="filter-search"><label asp-for="Search">Order ID, SKU, or product</label><input asp-for="Search" type="search" maxlength="100" /></div>
+                <div><label asp-for="SourceStatus">Source status</label><select asp-for="SourceStatus">
+                    <option value="">All source statuses</option>
+                    @foreach (var status in Rules.SourceStatuses.Order()) { <option value="@status">@status</option> }
+                    <option value="UNAVAILABLE">UNAVAILABLE</option>
+                </select></div>
+                <div><label asp-for="LocalState">Local progress</label><select asp-for="LocalState">
+                    <option value="">All local states</option>
+                    @foreach (var state in Enum.GetNames<LocalState>()) { <option value="@state">@state</option> }
+                </select></div>
+                <div><label asp-for="Owner">Assigned employee</label><select asp-for="Owner"><option value="">Any employee</option>
+                    @foreach (var e in board.Employees.Where(e => e.Orders > 0)) { <option value="@e.Id">@e.Name (@e.Number)</option> }
+                </select></div>
+                <div class="filter-actions">
+                    <label class="check-label compact"><input type="checkbox" name="BlockedOnly" value="true" checked="@Model.BlockedOnly" /> Blocked only</label>
+                    <button class="secondary">Apply filters</button>
+                </div>
             </form>
-        }
-        <div class="table-wrap"><table class="dense-table">
-            <thead><tr>
-                @if (canBatch) { <th scope="col"><label class="inline"><input type="checkbox" id="batch-select-all" aria-label="Select all eligible orders on this page" hidden /> <span>Select</span></label></th> }
-                <th scope="col">Order</th><th scope="col">Source status</th><th scope="col">Workload</th><th scope="col">Assign individually</th>
-            </tr></thead>
-            <tbody>@foreach (var o in board.Backlog) {
-                <tr>
-                    @if (canBatch) {
-                        <td>@if (o.SourceEligible) {
-                            <input type="checkbox" name="selection" form="batch-assign" value="@($"{o.Id:D}:{o.Version}")" aria-label="Select order @o.Id" />
-                        }</td>
-                    }
-                    <td><a asp-page="/Order" asp-route-id="@o.Id" asp-route-destination="@Model.DateValue"><code>@o.Id</code></a><small class="block">Checked @o.CheckedAtUtc.ToString("u")</small></td>
-                    <td><span class="pill @(o.Blocked == null ? "source-status" : "blocked")">@o.SourceStatus</span>@if (o.Blocked != null) { <p class="error-text">@o.Blocked</p> }</td>
-                    <td>@o.Lines.Length lines · @o.Units units</td>
-                    <td>
-                        @if (Desk.IsDemo || !o.SourceEligible || owners.Length == 0 || !Model.Connected) {
-                            <a asp-page="/Order" asp-route-id="@o.Id" asp-route-destination="@Model.DateValue">Open order</a>
-                        } else {
-                            <form method="post" asp-page-handler="Assign" asp-all-route-data="routes" class="inline">
-                                <input type="hidden" name="orderId" value="@o.Id" /><input type="hidden" name="version" value="@o.Version" />
-                                <label class="sr-only" for="owner-@o.Id">Owner for @o.Id</label>
-                                <select name="employeeId" id="owner-@o.Id" required><option value="">Choose available owner</option>
-                                    @foreach (var e in owners) { <option value="@e.Id">@e.Name (@e.Number)</option> }
-                                </select><button class="small">Assign</button>
-                            </form>
-                        }
-                    </td>
-                </tr>
-            }</tbody>
-        </table></div>
-        @if (board.BacklogPages > 1) {
-            <nav class="inline pagination" aria-label="Unassigned orders pages">
-                @if (board.BacklogPage > 1) { <a asp-page="/Index" asp-all-route-data="@Model.Routes(board.BacklogPage - 1)">← Previous</a> }
-                <span>Page @board.BacklogPage of @board.BacklogPages · @board.FilteredBacklog unassigned orders</span>
-                @if (board.BacklogPage < board.BacklogPages) { <a asp-page="/Index" asp-all-route-data="@Model.Routes(board.BacklogPage + 1)">Next →</a> }
-            </nav>
-        }
-    }
-</section>
+        </section>
 
-<section class="panel" aria-labelledby="assigned-heading">
-    <div class="section-heading">
-        <h2 id="assigned-heading">Assigned work <span class="pill">@board.Assigned.Length / @board.TotalAssigned</span></h2>
-        <a class="button secondary" asp-page="/ShiftPrint" asp-route-Date="@Model.DateValue" asp-route-EmployeeId="@Model.Owner">Shift pick lists</a>
-    </div>
-    @if (board.Assigned.Length == 0) {
-        <p class="empty">@(Model.Filter.HasAny ? "No assigned orders match these filters." : "No work assigned to this date yet.")</p>
-    } else {
-        <div class="table-wrap"><table class="dense-table">
-            <thead><tr><th scope="col">Order</th><th scope="col">Owner</th><th scope="col">Local progress</th><th scope="col">Source status</th><th scope="col">Pick progress</th></tr></thead>
-            <tbody>@foreach (var o in board.Assigned) {
-                var checkedLines = o.Lines.Count(x => x.Checked);
-                <tr>
-                    <td><a asp-page="/Order" asp-route-id="@o.Id"><code>@o.Id</code></a>@if (o.Blocked != null) { <small class="block error-text">@o.Blocked</small> }</td>
-                    <td>@o.EmployeeName <small class="block">@o.EmployeeNumber</small></td>
-                    <td><span class="pill local-@o.State.ToString().ToLowerInvariant()">@o.State</span></td>
-                    <td><span class="pill source-status">@o.SourceStatus</span></td>
-                    <td>@checkedLines / @o.Lines.Length lines <small class="block">@o.Units units</small></td>
-                </tr>
-            }</tbody>
-        </table></div>
-    }
-</section>
+        <section class="panel queue" aria-labelledby="backlog-heading">
+            <div class="section-heading">
+                <h2 id="backlog-heading">Unassigned orders <span class="section-count">@board.FilteredBacklog / @board.TotalBacklog</span></h2>
+                <p class="snapshot">@(Desk.IsDemo ? "Sample snapshot" : "Last complete refresh") <span>@(board.LastRefreshUtc?.ToString("u") ?? "Never")</span></p>
+            </div>
+            @if (board.Backlog.Length == 0) {
+                <p class="empty">@(Model.Filter.HasAny ? "No unassigned orders match these filters." : board.LastRefreshUtc == null ? "Connect and refresh NexaCart to load the backlog." : "No saved unassigned orders.")</p>
+            } else {
+                @if (canBatch) {
+                    <form id="batch-assign" method="post" asp-page-handler="BatchAssign" asp-all-route-data="routes" class="inline batch-toolbar">
+                        <label for="batch-owner">Assign selected for @Model.DateValue</label>
+                        <select id="batch-owner" name="employeeId" required><option value="">Choose available owner</option>
+                            @foreach (var e in owners) { <option value="@e.Id">@e.Name (@e.Number)</option> }
+                        </select>
+                        <button data-busy="Validating selected orders…">Assign selected</button>
+                        <output id="batch-count" aria-live="polite"></output>
+                    </form>
+                }
+                <div class="table-wrap" role="region" aria-labelledby="backlog-heading" tabindex="0"><table class="dense-table">
+                    <thead><tr>
+                        @if (canBatch) { <th scope="col"><label class="inline"><input type="checkbox" id="batch-select-all" aria-label="Select all eligible orders on this page" hidden /> <span>Select</span></label></th> }
+                        <th scope="col">Order</th><th scope="col">Source status</th><th scope="col">Workload</th><th scope="col">@(canBatch ? "Assign individually" : "Details")</th>
+                    </tr></thead>
+                    <tbody>@foreach (var o in board.Backlog) {
+                        <tr>
+                            @if (canBatch) {
+                                <td>@if (o.SourceEligible) {
+                                    <input type="checkbox" name="selection" form="batch-assign" value="@($"{o.Id:D}:{o.Version}")" aria-label="Select order @o.Id" />
+                                }</td>
+                            }
+                            <td>
+                                <a asp-page="/Order" asp-route-id="@o.Id" asp-route-destination="@Model.DateValue"><code>@o.Id</code></a>
+                                <small class="block">Checked <time datetime="@o.CheckedAtUtc.ToString("O")" title="@o.CheckedAtUtc.ToString("u")">@o.CheckedAtUtc.ToString("dd MMM · HH:mm 'UTC'")</time></small>
+                            </td>
+                            <td><span class="pill @(o.Blocked == null ? "source-status" : "blocked")">@o.SourceStatus</span>@if (o.Blocked != null) { <p class="error-text">@o.Blocked</p> }</td>
+                            <td class="workload"><strong>@o.Units</strong> units<small class="block">@o.Lines.Length lines</small></td>
+                            <td>
+                                @if (Desk.IsDemo || !o.SourceEligible || owners.Length == 0 || !Model.Connected) {
+                                    <a asp-page="/Order" asp-route-id="@o.Id" asp-route-destination="@Model.DateValue">Open order <span aria-hidden="true">→</span></a>
+                                } else {
+                                    <form method="post" asp-page-handler="Assign" asp-all-route-data="routes" class="inline">
+                                        <input type="hidden" name="orderId" value="@o.Id" /><input type="hidden" name="version" value="@o.Version" />
+                                        <label class="sr-only" for="owner-@o.Id">Owner for @o.Id</label>
+                                        <select name="employeeId" id="owner-@o.Id" required><option value="">Choose available owner</option>
+                                            @foreach (var e in owners) { <option value="@e.Id">@e.Name (@e.Number)</option> }
+                                        </select><button class="small">Assign</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }</tbody>
+                </table></div>
+                @if (board.BacklogPages > 1) {
+                    <nav class="inline pagination" aria-label="Unassigned orders pages">
+                        @if (board.BacklogPage > 1) { <a asp-page="/Index" asp-all-route-data="@Model.Routes(board.BacklogPage - 1)">← Previous</a> }
+                        <span>Page @board.BacklogPage of @board.BacklogPages · @board.FilteredBacklog unassigned orders</span>
+                        @if (board.BacklogPage < board.BacklogPages) { <a asp-page="/Index" asp-all-route-data="@Model.Routes(board.BacklogPage + 1)">Next →</a> }
+                    </nav>
+                }
+            }
+        </section>
 
-<section id="team" class="panel" aria-labelledby="team-heading">
-    <div class="section-heading">
-        <div><h2 id="team-heading">Team availability</h2><p class="muted">Roster imported @(board.RosterAtUtc?.ToString("u") ?? "never"). Set availability for this work date.</p></div>
-        <a asp-page="/Roster">@(Desk.IsDemo ? "View sample roster" : "Open roster")</a>
+        <section class="panel queue" aria-labelledby="assigned-heading">
+            <div class="section-heading">
+                <h2 id="assigned-heading">Assigned work <span class="section-count">@board.Assigned.Length / @board.TotalAssigned</span></h2>
+                <a class="button secondary" asp-page="/ShiftPrint" asp-route-Date="@Model.DateValue" asp-route-EmployeeId="@Model.Owner">Shift pick lists</a>
+            </div>
+            @if (board.Assigned.Length == 0) {
+                <p class="empty">@(Model.Filter.HasAny ? "No assigned orders match these filters." : "No work assigned to this date yet.")</p>
+            } else {
+                <div class="table-wrap" role="region" aria-labelledby="assigned-heading" tabindex="0"><table class="dense-table">
+                    <thead><tr><th scope="col">Order</th><th scope="col">Owner</th><th scope="col">Local progress</th><th scope="col">Source status</th><th scope="col">Pick progress</th></tr></thead>
+                    <tbody>@foreach (var o in board.Assigned) {
+                        var checkedLines = o.Lines.Count(x => x.Checked);
+                        <tr>
+                            <td><a asp-page="/Order" asp-route-id="@o.Id"><code>@o.Id</code></a>@if (o.Blocked != null) { <small class="block error-text">@o.Blocked</small> }</td>
+                            <td>@o.EmployeeName <small class="block">@o.EmployeeNumber</small></td>
+                            <td><span class="pill local-@o.State.ToString().ToLowerInvariant()">@o.State</span></td>
+                            <td><span class="pill source-status">@o.SourceStatus</span></td>
+                            <td class="workload">
+                                @checkedLines / @o.Lines.Length lines <small class="block">@o.Units units</small>
+                                @if (o.Lines.Length > 0) { <progress class="row-progress" value="@checkedLines" max="@o.Lines.Length" aria-label="Pick progress for @o.Id"></progress> }
+                            </td>
+                        </tr>
+                    }</tbody>
+                </table></div>
+            }
+        </section>
+
     </div>
-    @if (board.Employees.Length == 0) {
-        <div class="empty"><h3>No roster imported</h3><p>Import Emplyo’s full employee directory to plan availability.</p><a class="button" asp-page="/Roster">Import roster</a></div>
-    } else {
-        <div class="table-wrap"><table class="dense-table">
-            <thead><tr><th scope="col">Employee</th><th scope="col">Roster status</th><th scope="col">Workload</th><th scope="col">Availability</th></tr></thead>
-            <tbody>@foreach (var e in board.Employees) {
-                <tr><td><strong>@e.Name</strong><small class="block">@e.Number · @e.Department</small></td>
-                <td><span class="pill @(e.Eligible ? "" : "blocked")">@(e.Current ? e.Status : "Missing")</span></td>
-                <td>@e.Orders orders · @e.Units units · @e.Packed packed</td>
-                <td>
-                    <div class="inline">
-                        <span class="availability @(e.Available && e.Eligible ? "on" : "")">@(e.Available && e.Eligible ? "● Available" : "○ Unavailable")</span>
-                        @if (!Desk.IsDemo) {
-                            <form method="post" asp-page-handler="Availability" asp-all-route-data="routes">
-                                <input type="hidden" name="employeeId" value="@e.Id" /><input type="hidden" name="version" value="@e.AvailabilityVersion" />
-                                <input type="hidden" name="available" value="@((!e.Available).ToString().ToLowerInvariant())" />
-                                <button class="small secondary" aria-label="@(e.Available ? "Mark unavailable" : "Mark available") for @e.Name" disabled="@(!e.Eligible && !e.Available)">@(e.Available ? "Mark unavailable" : "Mark available")</button>
-                            </form>
-                        }
-                    </div>
-                </td></tr>
-            }</tbody>
-        </table></div>
-    }
-</section>
+
+    <aside class="board-rail" aria-label="Shift exceptions and staffing">
+        <section id="blocked-work" class="panel triage @(board.TotalBlockedCount > 0 ? "has-blockers" : "")" aria-labelledby="triage-heading">
+            <div class="section-heading">
+                <h2 id="triage-heading">Blocked work <span class="section-count">@board.TotalBlockedCount</span></h2>
+            </div>
+            @if (board.TotalBlockedCount == 0) {
+                <p class="muted">No source issues or unavailable owners to review.</p>
+            } else {
+                <p class="muted">Source issues across dates and unavailable owners for this work date.</p>
+                <ul class="triage-list">
+                @foreach (var order in board.BlockedOrders) {
+                    <li>
+                        <a asp-page="/Order" asp-route-id="@order.Id" asp-route-destination="@(order.WorkDate?.ToString("yyyy-MM-dd") ?? Model.DateValue)" asp-fragment="resolution" title="@order.Id" aria-label="Open blocked order @order.Id"><code>@order.Id.ToString()[..8]</code> <span aria-hidden="true">↗</span></a>
+                        <p>@order.Reason</p>
+                        <small>@order.State · @(order.WorkDate?.ToString("yyyy-MM-dd") ?? "Backlog") @order.EmployeeName</small>
+                    </li>
+                }
+                </ul>
+                @if (board.TotalBlockedCount > board.BlockedOrders.Length) {
+                    <p class="caption">Showing @board.BlockedOrders.Length of @board.TotalBlockedCount. Open each work date to filter its assigned orders.</p>
+                }
+                @if (!Model.BlockedOnly) {
+                    <a class="rail-link" asp-page="/Index" asp-route-Date="@Model.DateValue" asp-route-BlockedOnly="true" asp-fragment="orders">Filter board to blocked <span aria-hidden="true">→</span></a>
+                }
+            }
+        </section>
+
+        <section id="team" class="panel" aria-labelledby="team-heading">
+            <div class="section-heading">
+                <h2 id="team-heading">Team availability</h2>
+                <a asp-page="/Roster">Roster <span aria-hidden="true">↗</span></a>
+            </div>
+            @if (board.Employees.Length == 0) {
+                <div class="empty"><p>Import Emplyo’s full employee directory to plan availability.</p><a class="button secondary" asp-page="/Roster">Import roster</a></div>
+            } else {
+                <p class="caption">Roster imported @(board.RosterAtUtc?.ToString("u") ?? "never")</p>
+                <ul class="team-list">
+                @foreach (var e in board.Employees) {
+                    <li>
+                        <div class="team-row">
+                            <div><strong>@e.Name</strong><small class="block">@e.Number · @e.Department</small></div>
+                            <span class="pill @(e.Eligible ? "" : "blocked")">@(e.Current ? e.Status : "Missing")</span>
+                        </div>
+                        <p class="caption">@e.Orders orders · @e.Units units · @e.Packed packed</p>
+                        <div class="team-row">
+                            <span class="availability @(e.Available && e.Eligible ? "on" : "")">@(e.Available && e.Eligible ? "Available" : "Unavailable")</span>
+                            @if (!Desk.IsDemo) {
+                                <form method="post" asp-page-handler="Availability" asp-all-route-data="routes">
+                                    <input type="hidden" name="employeeId" value="@e.Id" /><input type="hidden" name="version" value="@e.AvailabilityVersion" />
+                                    <input type="hidden" name="available" value="@((!e.Available).ToString().ToLowerInvariant())" />
+                                    <button class="small secondary" aria-label="@(e.Available ? "Mark unavailable" : "Mark available") for @e.Name" disabled="@(!e.Eligible && !e.Available)">@(e.Available ? "Mark unavailable" : "Mark available")</button>
+                                </form>
+                            }
+                        </div>
+                    </li>
+                }
+                </ul>
+            }
+        </section>
+    </aside>
+</div>

@@ -16,19 +16,26 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="app-header no-print">
-    <a class="brand" asp-page="/Index"><span class="brand-icon">F<span>↗</span></span> FulfilDesk</a>
-    <nav aria-label="Main navigation">
-        <a asp-page="/Index" aria-current="@(boardActive ? page == "/Index" ? "page" : "location" : null)">Daily board</a>
-        <a asp-page="/Roster" aria-current="@(page == "/Roster" ? "page" : null)">Team roster</a>
-        <a asp-page="/History" aria-current="@(page == "/History" ? "page" : null)">Handoff &amp; history</a>
-        <a asp-page="/Connection" aria-current="@(page == "/Connection" ? "page" : null)">@(Desk.IsDemo ? "Integration design" : "Connection")</a>
-    </nav>
-    <span class="local-badge"><span class="dot"></span> @(Desk.IsDemo ? "Portfolio demo · read-only" : "Local workspace")</span>
+    <div class="shell header-inner">
+        <a class="brand" asp-page="/Index"><img src="~/favicon.svg" alt="" width="30" height="30" />FulfilDesk</a>
+        <nav aria-label="Main navigation">
+            <a asp-page="/Index" aria-current="@(boardActive ? page == "/Index" ? "page" : "location" : null)">Daily board</a>
+            <a asp-page="/Roster" aria-current="@(page == "/Roster" ? "page" : null)">Team roster</a>
+            <a asp-page="/History" aria-current="@(page == "/History" ? "page" : null)">Handoff &amp; history</a>
+            <a asp-page="/Connection" aria-current="@(page == "/Connection" ? "page" : null)">@(Desk.IsDemo ? "Integrations" : "Connection")</a>
+        </nav>
+        <span class="workspace-mode">@(Desk.IsDemo ? "Read-only" : "Local workspace")</span>
+    </div>
 </header>
 @if (Desk.IsDemo) {
-<aside class="demo-banner" aria-label="Portfolio demo"><div class="shell"><strong>Fictional portfolio demo · read-only.</strong> All people, orders, checks and events are sample data. No source systems are connected.<span class="block no-print">Browse the real application; changes, credentials and uploads are disabled. Samples regenerate on restart. <a asp-page="/Index" asp-route-Date="@PortfolioDemo.WorkDate.ToString("yyyy-MM-dd")">Explore the sample work date →</a></span></div></aside>
+    <div class="demo-banner no-print"><div class="shell">
+        <p><strong>Fictional portfolio demo</strong></p>
+        <a asp-page="/Index" asp-route-Date="@PortfolioDemo.WorkDate.ToString("yyyy-MM-dd")">Sample date <span aria-hidden="true">→</span></a>
+    </div></div>
 }
 <main id="main" class="shell" tabindex="-1">@RenderBody()</main>
-<footer class="shell no-print">@(Desk.IsDemo ? "Built with ASP.NET Core 10 Razor Pages, EF Core and SQLite. Fictional, read-only demonstration; no source connections." : "One supervisor. Manual availability. Read-only NexaCart access.")<br />Local packing never confirms payment, ships an order or adjusts inventory.</footer>
+@if (!Desk.IsDemo) {
+    <footer class="shell no-print">NexaCart owns payment, inventory, and shipping.</footer>
+}
 </body>
 </html>
