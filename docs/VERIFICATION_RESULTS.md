@@ -4,7 +4,7 @@
 
 The complete warehouse workflow ran against real local instances of all three applications, not test doubles. No product-code defect was found in FulfilDesk, NexaCart, or Emplyo. Verification hardening was added instead: captured sibling contract fixtures with regression tests, a GitHub Actions CI workflow, a read-only stack smoke script, and this evidence with a reproduction guide.
 
-**Components used.** FulfilDesk `aabd39e` plus this milestone's verification changes, built Release on .NET SDK 10.0.116, run in `Production` on `127.0.0.1:5090` with a fresh gitignored data directory (`App_Data/real-e2e-20261227`). NexaCart `3c49a8f` in its `dev` profile via Docker Compose project `fulfildesk-e2e` (`nexacart-app` + PostgreSQL 17-alpine, healthy). Emplyo `0bcdc32` in `Development` on `127.0.0.1:5076` against an isolated SQL Server 2022 container (`127.0.0.1:14330`, seeded fictional data: 20 employees, 17 Active, 1 OnLeave, 1 Pending, 1 Terminated). Per-run credentials were generated with `openssl` and kept only in mode-600 files under `/tmp/opencode/fulfildesk-stack`; none appear in the repository or this document. Sibling repositories were not modified.
+**Components used.** FulfilDesk `aabd39e` plus this milestone's verification changes (`09c3c00`), built Release on .NET SDK 10.0.116, run in `Production` on `127.0.0.1:5090` with a fresh gitignored data directory (`App_Data/real-e2e-20261227`). NexaCart `3c49a8f` in its `dev` profile via Docker Compose project `fulfildesk-e2e` (`nexacart-app` + PostgreSQL 17-alpine, healthy). Emplyo `0bcdc32` in `Development` on `127.0.0.1:5076` against an isolated SQL Server 2022 container (`127.0.0.1:14330`, seeded fictional data: 20 employees, 17 Active, 1 OnLeave, 1 Pending, 1 Terminated). Per-run credentials were generated with `openssl` and kept only in mode-600 files under `/tmp/opencode/fulfildesk-stack`; none appear in the repository or this document. Sibling repositories were not modified.
 
 **Real orders.** Four orders were created through NexaCart's public customer API (`customer1@nexacart.local`), each with an `Idempotency-Key` replay check, address, payment initiation, simulated `SUCCESS` payment (order moves to `CONFIRMED`), and one admin PATCH to move order C to `PROCESSING`:
 
@@ -34,7 +34,7 @@ The complete warehouse workflow ran against real local instances of all three ap
 | NuGet vulnerability audit | No vulnerable direct or transitive packages in either project |
 | Published portfolio demo smoke | **54/54** checks passed |
 | Stack startup smoke (`scripts/verify-stack.py`) | **PASS**, 9 checks |
-| GitHub Actions workflow | [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs the same steps plus the demo publish/smoke; hosted run result below |
+| GitHub Actions workflow | Hosted run [52053984278](https://github.com/mohamed2ze/FulfilDesk/actions/runs/52053984278) on commit `09c3c00` succeeded in 49 s on SDK 10.0.116: all steps passed (build 0 warnings/errors, 169 tests, audit clean, publish + 54 demo smoke checks) |
 
 Bugs and fixes: the live workflow exposed no FulfilDesk or sibling integration defects, so no product code was changed. Two selector mistakes in the temporary Playwright verification harness were corrected in that harness and did not affect the repository. Documentation that still described live authenticated verification as pending was updated with the observed results below.
 
@@ -45,7 +45,7 @@ Bugs and fixes: the live workflow exposed no FulfilDesk or sibling integration d
 | Implemented | Captured real contract fixtures + `LiveContractFixtureTests`; `.github/workflows/ci.yml`; `scripts/verify-stack.py`; [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md), [TESTING.md](TESTING.md), [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md), updated [INTEGRATIONS.md](INTEGRATIONS.md) and README/contributor links |
 | Tested locally (automated) | 169 tests, Release build with warnings as errors, NuGet audit, published-demo 54-check smoke, local equivalent of every CI step |
 | Tested against real sibling services | Full Emplyo export → FulfilDesk import; real NexaCart admin token, 4 real orders, refresh, assign/pick/pack, handoff CSV, restart persistence, rejected-token handling, post-pack source changes (all recorded above) |
-| Verified in hosted CI | Pending first push of the workflow; updated here after the run completes |
+| Verified in hosted CI | GitHub Actions CI run [52053984278](https://github.com/mohamed2ze/FulfilDesk/actions/runs/52053984278) on `09c3c00`: success — locked restore, Release build (0 warnings/errors), 169/169 tests, NuGet audit clean, published-demo 54/54 smoke checks |
 | Not yet verified | Physical printer output and layout; natural 900-second JWT expiry, live 429 cooldown, pagination beyond 100 orders, live timeout/SKU drift, and live owner-ineligibility handling (covered only by offline tests); public Vercel demo redeployment (not performed; auto-deploy is disabled) |
 
 Reproduction commands and expected outputs: [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md). Contract detail: [INTEGRATIONS.md](INTEGRATIONS.md).
