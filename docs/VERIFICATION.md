@@ -35,8 +35,14 @@ Use test-owned SQLite storage. Keep outbound test responses fictional and preser
 
 ## Live checks
 
+Run the local three-service stack and workflow following [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md), and use `python3 scripts/verify-stack.py` for the read-only startup smoke check. The December 27, 2026 execution and its evidence are recorded in [Operational verification results](VERIFICATION_RESULTS.md#december-27-2026--live-nexacart--emplyo--fulfildesk-integration).
+
 1. Record the original projects’ HEAD and worktree status. Ask the operator to use existing independently managed services, export the genuine full Emplyo directory, and enter an ADMIN token in FulfilDesk’s local form.
 2. With an eligible existing order, assign, pick, pack, print, and export. Compare source status via GET and verify that FulfilDesk sent no writes. Source inventory and payment verification remain outside these endpoints.
 3. Restart only FulfilDesk and verify persisted history. Inspect real print layout and compare both source repositories with the baseline.
 
 If prerequisites are unavailable, report the specific live checks still outstanding.
+
+## Continuous integration
+
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs locked restore, Release build, the full xUnit suite (including captured real contract fixtures), the NuGet vulnerability audit, and the published portfolio demo smoke check. It does not run sibling services or deploy. See [TESTING.md](TESTING.md#ci-workflow) for the rationale and local equivalents.

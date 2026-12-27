@@ -1,6 +1,6 @@
 # Integration contracts
 
-These contracts were rechecked against NexaCart and Emplyo source on November 28, 2026. Live authenticated verification is pending. [Verification results](VERIFICATION_RESULTS.md)
+These contracts were rechecked against NexaCart and Emplyo source on November 28, 2026, and exercised live against local NexaCart `3c49a8f` and Emplyo `0bcdc32` instances on December 27, 2026. Real captured responses from those development instances are pinned as test fixtures in [tests/FulfilDesk.Tests/Fixtures](../tests/FulfilDesk.Tests/Fixtures) and replayed by [LiveContractFixtureTests.cs](../tests/FulfilDesk.Tests/LiveContractFixtureTests.cs). [Verification results](VERIFICATION_RESULTS.md#december-27-2026--live-nexacart--emplyo--fulfildesk-integration) · [Reproduction guide](INTEGRATION_GUIDE.md)
 
 ## Emplyo directory
 
@@ -17,6 +17,8 @@ EmployeeNumber,Name,WorkEmail,Department,Position,Manager,Type,Status,HireDate,L
 - Missing or ineligible employees keep historical records. Their current and future availability is cleared, and new or reactivated staff start unavailable. Emplyo attendance aggregates and leave balances do not provide dated fulfillment availability.
 
 The report queries the full matching directory in one operation. Department, position, and manager can be empty. See `Emplyo/src/Emplyo.Web/Controllers/ReportsController.cs`, `Emplyo/src/Emplyo.Web/Services/Csv.cs`, and `Emplyo/src/Emplyo.Application/Reporting/ReportService.cs`. [FulfilDesk roster service](../src/FulfilDesk.Web/Services/RosterService.cs)
+
+Live check (December 27, 2026): the real unfiltered export from an HR Manager session was accepted and committed (20 fictional employees, 17 Active, BOM + CRLF, exact 10-column header). The captured CSV is the fixture `emplyo-employee-directory.csv`.
 
 ## NexaCart order reads
 
@@ -44,6 +46,8 @@ Order details provide a matching UUID, status, UTC-normalized creation and updat
 
 The relevant NexaCart source is under `src/main/java/com/nexacart/`, in `order/controller/AdminOrderController.java`, `order/dto/`, `order/service/OrderStateMachine.java`, and `common/response/PageResponse.java`. [FulfilDesk adapter](../src/FulfilDesk.Web/Integrations/NexaCartClient.cs)
 
+Live check (December 27, 2026): real paginated `CONFIRMED`/`PROCESSING` list envelopes and order details were read with an ADMIN token for four orders created through the public API. Refresh, assignment, picking, packing, restart, rejected-token, and `SHIPPED`/`CANCELLED` handling matched this contract. The captured page and detail responses are fixtures under `tests/FulfilDesk.Tests/Fixtures/`.
+
 ## Handoff CSV and print
 
 The CSV contains one row per qualifying packed order for the chosen work date. It uses a UTF-8 BOM, invariant formatting, UTC timestamps, and spreadsheet formula protection for string cells.
@@ -53,3 +57,5 @@ WorkDate,OrderId,EmployeeNumber,EmployeeName,LocalStatus,SourceStatus,SourceChec
 ```
 
 Unavailable, conflicting, or ineligible source orders are excluded. The export is a packing snapshot and requires acknowledging staleness. Single-order and shift pick lists include the order reference, recorded owner, date, source-check time, and item quantities. Shift lists cover Assigned and Picking records for the chosen date, optionally limited to one employee. Source and owner blockers appear as explicit holds. Customer contacts, addresses, payments, and credentials stay out of both outputs. [Export service](../src/FulfilDesk.Web/Services/ExportService.cs)
+
+Live check (December 27, 2026): two real downloads from the History page (3 rows before source changes; 2 rows after `SHIPPED`/`CANCELLED`) satisfied this contract, including UTF-8 BOM, CRLF, quoted 11-column headers, exclusion reasons, and UTC timestamps.

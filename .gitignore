@@ -13,6 +13,7 @@ TestResults/
 **/.portfolio-demo/
 **/publish/
 *.csv
+!tests/FulfilDesk.Tests/Fixtures/*.csv
 *.zip
 *.tar
 *.tar.gz

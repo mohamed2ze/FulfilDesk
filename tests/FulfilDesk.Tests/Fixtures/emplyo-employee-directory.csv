@@ -1,0 +1,21 @@
+﻿EmployeeNumber,Name,WorkEmail,Department,Position,Manager,Type,Status,HireDate,Location
+EMP-0013,Aisha Bello,aisha.bello@emplyo.local,Customer Support,Support Specialist,Sofia Reyes,Intern,Active,2024-02-05,Head Office
+EMP-0001,Amina Yusuf,amina.yusuf@emplyo.local,Human Resources,HR Manager,,Full time,Active,2018-03-05,Head Office
+EMP-0016,Carlos Mendes,carlos.mendes@emplyo.local,Sales,Account Executive,Priya Nair,Full time,Active,2022-01-31,Head Office
+EMP-0002,Daniel Okafor,daniel.okafor@emplyo.local,Engineering,Engineering Manager,,Full time,Active,2019-01-14,Head Office
+EMP-0019,Elena Popescu,elena.popescu@emplyo.local,Sales,Sales Representative,Priya Nair,Full time,Active,2026-01-12,Head Office
+EMP-0011,Fatima Zahra,fatima.zahra@emplyo.local,Finance,Accountant,Marcus Berg,Full time,Active,2022-08-22,Head Office
+EMP-0009,Grace Kim,grace.kim@emplyo.local,Human Resources,HR Specialist,Amina Yusuf,Full time,Active,2022-04-11,Head Office
+EMP-0008,Hassan Farouk,hassan.farouk@emplyo.local,Engineering,Senior Software Engineer,Daniel Okafor,Full time,OnLeave,2019-06-24,Head Office
+EMP-0017,Ingrid Larsen,ingrid.larsen@emplyo.local,Customer Support,Support Specialist,Sofia Reyes,Part time,Active,2025-03-03,Remote
+EMP-0014,Jakub Kowalski,jakub.kowalski@emplyo.local,Engineering,Software Engineer,Daniel Okafor,Full time,Active,2024-06-10,Head Office
+EMP-0003,Lena Haddad,lena.haddad@emplyo.local,Engineering,Software Engineer,Daniel Okafor,Full time,Active,2021-09-06,Remote
+EMP-0004,Marcus Berg,marcus.berg@emplyo.local,Finance,Finance Manager,,Full time,Active,2019-11-18,Head Office
+EMP-0015,Mei Chen,mei.chen@emplyo.local,Sales,Sales Representative,Priya Nair,Contract,Active,2023-09-18,Remote
+EMP-0012,Nikolai Petrov,nikolai.petrov@emplyo.local,Engineering,Software Engineer,Daniel Okafor,Full time,Active,2021-03-15,Remote
+EMP-0010,Oliver Smith,oliver.smith@emplyo.local,Engineering,Software Engineer,Daniel Okafor,Full time,Active,2023-01-09,Remote
+EMP-0005,Priya Nair,priya.nair@emplyo.local,Sales,Sales Manager,,Full time,Active,2020-05-04,Head Office
+EMP-0020,Ravi Sharma,ravi.sharma@emplyo.local,Engineering,Software Engineer,Daniel Okafor,Full time,Terminated,2020-10-05,Head Office
+EMP-0007,Sofia Reyes,sofia.reyes@emplyo.local,Customer Support,Support Team Lead,,Full time,Active,2020-02-17,Remote
+EMP-0006,Tomas Novak,tomas.novak@emplyo.local,Engineering,QA Engineer,Daniel Okafor,Full time,Pending,2026-10-01,Head Office
+EMP-0018,Youssef Mansour,youssef.mansour@emplyo.local,Engineering,Software Engineer,Daniel Okafor,Full time,Active,2025-08-25,Head Office

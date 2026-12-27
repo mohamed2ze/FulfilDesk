@@ -50,10 +50,13 @@ Both screenshots use isolated SQLite, a fictional roster, and a loopback HTTP te
 
 ## Engineering and verification
 
-The suite exercises real SQLite, source ownership at migration, transactional workflow, GET-only networking, safe imports and exports, and actual forms with antiforgery. See the latest full-suite counts, browser and print evidence, and remaining live prerequisites. [Verification results](docs/VERIFICATION_RESULTS.md)
+The suite exercises real SQLite, source ownership at migration, transactional workflow, GET-only networking, safe imports and exports, and actual forms with antiforgery. Captured responses from real local NexaCart and Emplyo development instances protect the sibling contracts, and the full three-service workflow has been verified live. See the latest full-suite counts, live evidence, browser and print results, and remaining verification limits. [Verification results](docs/VERIFICATION_RESULTS.md)
 
 - [Product guide](docs/PRODUCT.md) for setup, daily workflow, diagnostics, and backup
 - [Contributor guide](CONTRIBUTING.md) for build, test, verify, run, style, and commits
+- [Integration guide](docs/INTEGRATION_GUIDE.md) for running the real NexaCart, Emplyo, and FulfilDesk stack locally
 - [Integration contracts](docs/INTEGRATIONS.md) for order reads, directory import, print, and CSV handoff
 - [Architecture](docs/ARCHITECTURE.md) for persistence, concurrency, and local security
+- [Architecture decisions](docs/ARCHITECTURE_DECISIONS.md) for contract fixtures, CI scope, and stack verification choices
+- [Testing](docs/TESTING.md) for test layers, contract fixtures, CI, and the read-only stack smoke check
 - [Verification commands and acceptance checks](docs/VERIFICATION.md)
